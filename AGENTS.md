@@ -10,7 +10,7 @@ Default triage labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-f
 
 ### Domain docs
 
-Single-context: root `GLOSSARY.md` (canonical terms + what to avoid), `docs/domain.md` (the map: module layout, key types, constraints), and `docs/adr/`. These are the single source of truth for engine design; `README.md` points at them rather than restating them. Extended game and hardware design lives in the maintainer's private Obsidian vault (`~/dev/aura/aura-docs/`); without it, work from the repo docs. See `docs/agents/domain.md`.
+Single-context: root `GLOSSARY.md` (canonical terms + what to avoid), `docs/domain.md` (the map: module layout, key types, constraints), and `docs/adr/`. These are the single source of truth for engine design; `README.md` points at them rather than restating them. Extended game and hardware design lives in the maintainer's private Obsidian vault; without it, work from the repo docs. See `docs/agents/domain.md`.
 
 ### Other
 
