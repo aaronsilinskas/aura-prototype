@@ -10,7 +10,7 @@ Default triage labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-f
 
 ### Domain docs
 
-Single-context: root `GLOSSARY.md` (canonical terms + what to avoid), `docs/domain.md` (the map: module layout, key types, constraints), and `docs/adr/`. These are the single source of truth for engine design; `README.md` points at them rather than restating them. Extended game and hardware design lives in the maintainer's private Obsidian vault (`~/dev/aura/aura-docs/`); without it, work from the repo docs. See `docs/agents/domain.md`.
+Single-context: root `GLOSSARY.md` (canonical terms + what to avoid), `docs/domain.md` (the map: module layout, key types, constraints), and `docs/adr/`. These are the single source of truth for engine design; `README.md` points at them rather than restating them. Extended game and hardware design lives in the maintainer's private Obsidian vault; without it, work from the repo docs. See `docs/agents/domain.md`.
 
 ### Other
 
@@ -19,7 +19,7 @@ Single-context: root `GLOSSARY.md` (canonical terms + what to avoid), `docs/doma
 ### Project facts for shared workflows
 
 - **Check command**: `bash scripts/check.sh`. It syncs the uv environment, runs every hook in `.pre-commit-config.yaml` on all files except `no-commit-to-branch`, then `uv run pytest -q`. CI runs it on every PR and push to `main`.
-- **Main checkout**: usually holds unrelated uncommitted work (KiCad files under `electronics/`, drafts in progress). Work in a worktree based on `origin/main`, and read committed files with `git show origin/<branch>:<path>`.
+- **Main checkout**: the maintainer's usually holds unrelated uncommitted work (KiCad files under `electronics/`, drafts in progress).
 - **Coding standards**: `CODING_STANDARDS.md`.
 - **Dependency bumps**: arrive as weekly Dependabot PRs; `.github/dependabot.yml` says what it covers and how bumps are grouped. Don't bump those dependencies in a feature change; review and merge the Dependabot PR. Bump by hand what it skips: versions under a workflow step's `with:`, and `circuitpython-stubs` together with the device firmware.
 
