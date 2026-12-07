@@ -125,7 +125,7 @@ A map of where the major types live. Authoritative term meanings are in [`GLOSSA
 | `EffectConfig` | `effects/effect.py` | Resolution, options, and listeners for one render pass |
 | `PixelBuffer` | `effects/effect.py` | List-backed in-memory pixel buffer of packed RGB values |
 | `EffectVerb` | `effects/effect.py` | Key for an effect's clips and patterns; the engine owns `START`/`STOP`, and each effect declares its own custom verbs |
-| `Effect` | `effects/effect.py` | Descriptor of an effect's modalities (`pixels`, `audio`, `haptic`); builders return plain instances |
+| `Effect` | `effects/effect.py` | The **Effect**; builders return plain instances |
 | `Layer` | `effects/layers/layer.py` | Base class of every **Layer** |
 | `Scroll` | `effects/layers/scroll.py` | Base class of the position scroll helpers |
 | `LayerRenderer` | `effects/layers/renderer.py` | Single-layer `Effect` |
@@ -146,26 +146,26 @@ A map of where the major types live. Authoritative term meanings are in [`GLOSSA
 | `NetworkControls` | `engine/state.py` | Rule-facing send-only network seam; a send on missing hardware raises `MissingCapabilityError` |
 | `ActiveSceneNamespace` | `engine/namespace.py` | The **Active scene namespace** |
 | `ResolvedClip` | `effects/effect.py` | A declared `AudioPlaybackConfig` plus its resolved path, carried on `EffectEvent` |
-| `GameState` | `engine/state.py` | Per-tick context passed to each rule |
+| `GameState` | `engine/state.py` | The **GameState** each rule handler receives |
 | `SceneRun` | `engine/state.py` | One run of a scene: its `GameState` and rules; the only dispatcher of the scene's queued events |
 | `Capabilities` | `engine/capabilities.py` | Read-only view of the device's **Capabilities** that rules ask |
 | `Settings` | `engine/settings.py` | One scene's resolved **Settings**, built by the catalog scan |
 | `GameRule` | `engine/engine.py` | Base class of every rule; handles each event by its exact class |
-| `Scene` | `engine/scene.py` | One scene's read-only record, built once by the scan |
+| `Scene` | `engine/scene.py` | The **Scene** record, built once by the scan |
 | `SceneControls` | `engine/state.py` | Rule-facing scene-transition seam (ADR-0005) |
 | `SceneManager` | `engine/scene.py` | The live `SceneControls`: owns the scene stack and drives each transition |
 | `SceneRuntime` | `engine/scene_runtime.py` | The **SceneRuntime**: the namespace, `EffectManager` and `SceneManager` as one matched set |
 | `SceneReboot` | `engine/state.py` | Board-free port `SceneManager` reboots through; live adapter `DeviceSceneReboot` |
-| `PhaseKey` / `PhaseMachine` | `engine/phase.py` | Identity-typed phase constant; per-scene current-phase holder |
-| `PhaseSlot` | `engine/phase.py` | Per-scene accessor for a phase machine; registry of each phase's owning `PhaseRule` |
-| `PhaseRule` / `InPhaseRule` | `engine/phase.py` | Phase-owning rule vs. phase-gated reactor |
+| `PhaseKey` / `PhaseMachine` | `engine/phase.py` | The **PhaseKey** and the **PhaseMachine** |
+| `PhaseSlot` | `engine/phase.py` | The **PhaseSlot** |
+| `PhaseRule` / `InPhaseRule` | `engine/phase.py` | The **PhaseRule** and the **InPhaseRule** |
 | `MergeStrategy` | `engine/state.py` | Per-scope compositing policy; subclasses in `engine/effects/merge.py` |
 | `PackRegistry` | `engine/packs.py` | Looks up the items of versioned effect or rule packs by pack and item name; filled only by the catalog |
 | `PackCatalog` | `engine/pack_catalog.py` | The **PackCatalog**: the product of one scan of every **Pack root** |
-| `SceneRegistry` | `engine/scene.py` | The installed `Scene` records, keyed by name |
+| `SceneRegistry` | `engine/scene.py` | The **SceneRegistry** |
 | `UnknownCapabilityError` / `MissingCapabilityError` | `engine/capabilities.py` | The **Capability errors** |
 | `Event` / `EventGroup` | `engine/events.py` | Named events grouped by category |
-| `Timer` | `engine/timer.py` | Per-tick elapsed/cumulative time tracker |
+| `Timer` | `engine/timer.py` | The **Timer** |
 | `Aura` | `magic/aura.py` | A player/object's magic pool + active `Spells` collection |
 | `Spell` | `magic/aura.py` | Base class for spells |
 | `Spells` | `magic/aura.py` | Collection with lookup by name, tag, or class |
@@ -180,7 +180,7 @@ A map of where the major types live. Authoritative term meanings are in [`GLOSSA
 | `assemble_device` | `hardware/shared/device_assembly.py` | The **Device assembly**; reaches hardware only through `DeviceParts` |
 | `DeviceParts` | `hardware/shared/device_parts.py` | Port the Device assembly builds each part through; adapters `CircuitPythonParts` (`hardware/circuitpython/circuitpython_parts.py`) and `SimulatedParts` (`hardware/simulated/simulated_parts.py`) |
 | `VoicePool` | `hardware/shared/voice_pool.py` | Board-free owner of which **Voice** plays what; evicts the oldest when full |
-| `VoiceSink` | `hardware/shared/voice_pool.py` | Port `VoicePool` drives audio hardware through; takes loudness in `0..1` and owns `max_volume` |
+| `VoiceSink` | `hardware/shared/voice_pool.py` | Port `VoicePool` drives audio hardware through |
 | `AudioEffectOutput` | `hardware/circuitpython/audio_output.py` | Live I2S audio `EffectOutput` and `VoiceSink`; plays each event's **Resolved clip** |
 | `Drv2605EffectOutput` | `hardware/circuitpython/drv2605_output.py` | Live haptic `EffectOutput` on every scope; ignores loudness, as the DRV2605L has no volume control |
 | `NeoPixelEffectOutput` | `hardware/circuitpython/neopixel_output.py` | Live `EffectOutput` for one NeoPixel strip, split into **Segments** |
@@ -207,7 +207,7 @@ A map of where the major types live. Authoritative term meanings are in [`GLOSSA
 | `SerialTransport` | `scripts/sd_sync_transport.py` | Live host-side `Transport` over a host serial port |
 | `find_port` / `SerialChannel` / `PortAutoDetectError` | `scripts/port_auto_detect.py` | **Port auto-detect** |
 | `ship_list` / `ShipList` / `ShipEntry` / `governed_mount_files` | `scripts/ship_list.py` | The **Ship list**; `scripts/build.py` stages it and `scripts/deploy.py` syncs it |
-| `plan_deploy` / `DeployPlan` / `CompiledBuild` / `SourceBuild` / `execute_plan` | `scripts/deploy.py` | The deploy in two steps: `plan_deploy` returns the **Deploy plan**, and `execute_plan` carries it out; `run_deploy_cli` is the command-line adapter shared by `main` and deploy-watch |
+| `plan_deploy` / `DeployPlan` / `CompiledBuild` / `SourceBuild` / `execute_plan` | `scripts/deploy.py` | The **Deploy plan** and its execution; `run_deploy_cli` is the command-line adapter shared by `main` and deploy-watch |
 | `DeployError` | `scripts/deploy.py` | Raised when a deploy is refused or fails |
 | `Toolchain` / `MpyCross` | `scripts/build.py` | Port (ADR-0012) for compiling device modules to `.mpy`; `MpyCross` is the real binary |
 
@@ -238,6 +238,9 @@ Rules an agent must not break, in every package, `scripts/` included.
 - **Rules are Game-data-stateless** — a `GameRule` keeps all game data in `GameState`; construction-time config is its only instance state (`engine/engine.py`, `packs/`)
 - **One clock** — only `SceneRuntime.advance_clock` advances the **Timer**, once per tick; rules read time through `GameState` (`engine/timer.py`, `engine/scene_runtime.py`)
 - **The Tag protocol is immutable** — never change its timings or add a CRC; it is a compatibility contract with non-Aura hardware (`hardware/shared/ir_codecs/tag.py`)
+- **Capabilities are checked for the scene about to run** — never for every installed scene at scan, and against what **Device assembly** built, never against `DeviceConfig` (`engine/capabilities.py`, `engine/scene.py`, ADR-0004)
+- **Settings are read-only after the scan** — rules read them through the `Settings` view, never through `GameState`'s `get`/`set` (`engine/settings.py`, ADR-0003)
+- **Polled parts are order-independent** — no **Polled part** reads another's state within the same poll (`hardware/shared/polled_part.py`, `hardware/shared/device_assembly.py`)
 - **One Reboot path between scenes** — rules never load a scene in-process (`engine/scene.py`, ADR-0005)
 - **SD sync has one wire format** — both ends frame lines through `hardware/shared/sd_sync_protocol.py`, so a change reaches the device and the host at once; one protocol test pins the bytes, and other SD-sync tests assert only what moved (ADR-0011)
 - **Routine SD-sync failures are replies** — `SdSyncServer` answers "not found" and "no SD configured" in-band, never by raising; `SdSyncClient` surfaces them as typed errors (ADR-0011)

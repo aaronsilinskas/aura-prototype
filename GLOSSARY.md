@@ -118,7 +118,7 @@ A `GameRule` whose handlers fire only while a given phase is active, with no lif
 _Avoid_: making it own or change phases (use `PhaseRule`)
 
 ### Setting
-A named, typed, immutable start-up value that a scene or a **Rule pack** declares, with a default unless it is required. Resolved once, when the **PackCatalog** is scanned; rules can read it but never change it, and it is kept apart from the runtime game data in `GameState`.
+A named, typed, immutable start-up value that a scene or a **Rule pack** declares, with a default unless it is required. Resolved once, when the **PackCatalog** is scanned, and kept apart from the runtime game data in `GameState`.
 _Avoid_: "tunable", "knob", "initial data", "config key"; keeping a Setting in `GameState`'s `get`/`set` store; seeding runtime game data from `scene.json` (rules seed their own); confusing with the boot values in `aura-boot.json`
 
 ### Setting override
@@ -146,7 +146,7 @@ One thing a device has that a scene can depend on, named from a fixed vocabulary
 _Avoid_: "requirement" for one entry (a scene *requires* capabilities); "need", "feature"; naming a bus or part number; "capability" for an **Effect**'s **Modalities**; capabilities for pixels, audio or haptics (effects already cope without them)
 
 ### Required capabilities
-The **Capabilities** a scene cannot be played without: its own `requires` list in `scene.json` combined with the `requires` of every **Rule pack** it declares (effect packs require nothing). Checked against the device only when the scene is about to run — at boot, and on every transition into it — never for every installed scene at once, so a card can carry scenes for props it is not in. A scene that copes without something simply leaves it out and asks at run time. Adding one to a Rule pack is a major version bump; removing one is minor.
+The **Capabilities** a scene cannot be played without: its own `requires` list in `scene.json` combined with the `requires` of every **Rule pack** it declares (effect packs require nothing). Checked against the device when the scene is about to run, so a card can carry scenes for props it is not in. A scene that copes without something simply leaves it out and asks at run time.
 _Avoid_: an "optional" or "uses" list; checking every installed scene at boot; reading a missing capability as a reason to skip game logic in a rule that required it (the check already guaranteed it)
 
 ### Capability errors
@@ -230,7 +230,7 @@ Identifies what a game effect targets, output-agnostically. Leaf scopes: `PERSON
 _Avoid_: `ScopeValue` (implementation artifact); using `AMBIENT` to mean idle effect (it is a routing scope)
 
 ### EffectOutput
-A hardware or software output registered with the effect system; `receives_pixels = False` for non-pixel outputs (audio, haptic), which skip buffer allocation and render. Told when an effect is held under an **Overlay** (`hold_effect`) and restored on `pop` (`restore_effect`): audio frees the effect's voices and replays its loops on restore, haptics interrupt the current sequence; pixel outputs need nothing, as held effects leave their scopes dark.
+A hardware or software output registered with the effect system, for pixels, audio or haptics. It is told when an effect is held under an **Overlay** and when it is restored on `pop`.
 _Avoid_: "output" (ambiguous in multi-output contexts); importing it from `engine.effects.manager` (import from `engine.effects.output`)
 
 ### EffectEvent
@@ -406,7 +406,7 @@ A hardware sensor providing 3-axis acceleration readings (x, y, z) in m/s²; opt
 _Avoid_: "IMU" (the LIS3DH has no gyroscope or magnetometer)
 
 ### Polled part
-A built part the tick refreshes exactly once per tick, after which it holds its own state for the tick to read: buttons, accelerometer and magnetometer hold a standing reading; IR and radio hold this tick's received packet, if any. **Device assembly** lists each Polled part as it builds it, and the tick polls that list rather than naming parts, so a part that is built is a part that is polled. Polled parts never depend on the order they are polled in within a tick.
+A built part the tick refreshes exactly once per tick, after which it holds its own state for the tick to read: buttons, accelerometer and magnetometer hold a standing reading; IR and radio hold this tick's received packet, if any. **Device assembly** lists each Polled part as it builds it, and the tick polls that list rather than naming parts, so a part that is built is a part that is polled.
 _Avoid_: passing a caller-owned buffer into `update` (the part owns its state); polling a part by name in the tick; one Polled part reading another's state within the same poll
 
 ### PolledSensor
