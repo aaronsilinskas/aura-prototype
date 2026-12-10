@@ -186,7 +186,7 @@ The **game-facing**, send-only network seam a rule holds via `GameState.network_
 _Avoid_: putting `poll_transmits()` or any per-tick pump on it (keep the seam send-only); a send that silently does nothing on missing hardware (a rule that copes asks `state.capabilities.has` first)
 
 ### SceneRegistry
-The installed **Scenes**, keyed by name: built from the scenes the **PackCatalog** discovered and checked, it answers every question about a scene (the scene itself, its codec name, its **Required capabilities**, whether a name is known) from that one collection and does no scanning of its own. Tests build one straight from **Scene** records; those skip the catalog's declaration checks, but not the Required capabilities check.
+The installed **Scenes**, keyed by name: built from the scenes the **PackCatalog** discovered and checked, it answers every question about a scene (the scene itself, its codec name, its **Required capabilities**, whether a name is known) from that one collection and does no scanning of its own.
 _Avoid_: a second way to add scenes (an in-memory factory, a `register` call); copying a **Scene** on lookup; changing a scene's Settings after the scan (pass **Setting overrides** to the catalog scan); importing codec classes here (the engine stores only the name — see **Wire-frame codec**)
 
 ### SceneControls
@@ -298,7 +298,7 @@ The single **required** on-device flash file holding the device's **boot values*
 _Avoid_: reading `default_scene` from `aura-device.json`; hand-editing `default_scene` to change the boot scene (without a new token it does not displace a Persisted scene — `deploy.py --scene` is the supported path); `aura-settings.json`; "settings" or "device settings" for boot values (those words name a scene's or pack's **Setting**)
 
 ### DeviceConfig
-The validated value object parsed from an `aura-device.json` mapping — no `board` import, constructs no hardware. Can derive an isolated copy with every isolatable component but one disabled, for single-component bring-up. Never changed once parsed — a different config is a different mapping, parsed again, so every config satisfies its `NeoPixelCurrentBudgetConfig`; `isolate` is the one derivation, because it only narrows.
+The validated value object parsed from an `aura-device.json` mapping — no `board` import, constructs no hardware. Can derive an isolated copy with every isolatable component but one disabled, for single-component bring-up.
 _Avoid_: importing `board` into the parser; constructing hardware in the parser (that is the **Device assembly**'s job); hand-listing the isolatable components (derive from `__slots__`); assigning to a parsed config or its sections
 
 ### NeoPixelCurrentBudgetConfig
