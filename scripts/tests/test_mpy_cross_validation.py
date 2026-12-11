@@ -1,5 +1,6 @@
 """Tests for mpy-cross version validation against the device's CircuitPython version."""
 
+import re
 from pathlib import Path
 from unittest.mock import patch
 
@@ -13,6 +14,8 @@ from scripts.build import (
     parse_circuitpython_major_from_boot_out,
     validate_mpy_cross_version,
 )
+
+_REPO_ROOT = Path(__file__).parents[2]
 
 
 def test_parses_major_version_from_standard_boot_out() -> None:
@@ -161,5 +164,14 @@ def test_mpy_cross_toolchain_rejects_a_mount_running_another_major(tmp_path: Pat
 
 
 def test_expected_circuitpython_major_matches_setup_script_default() -> None:
-    # setup_mpy_cross.sh defaults to 11.0.0 → major = 11
-    assert EXPECTED_CIRCUITPYTHON_MAJOR == 11
+    script = (_REPO_ROOT / "scripts" / "setup_mpy_cross.sh").read_text()
+    default = re.search(r'CIRCUITPYTHON_VERSION="\$\{1:-(\d+)\.', script)
+    assert default is not None
+    assert int(default.group(1)) == EXPECTED_CIRCUITPYTHON_MAJOR
+
+
+def test_expected_circuitpython_major_matches_stubs_pin() -> None:
+    pyproject = (_REPO_ROOT / "pyproject.toml").read_text()
+    pin = re.search(r'"circuitpython-stubs==(\d+)\.', pyproject)
+    assert pin is not None
+    assert int(pin.group(1)) == EXPECTED_CIRCUITPYTHON_MAJOR
