@@ -16,6 +16,29 @@ uv run python -m scripts.frame_rate_sweep
 
 A full sweep takes about half an hour. Each table gives the mean frame rate across the boots, and their spread.
 
+## Read-only data and `storage.map_file`: not adopted
+
+Evaluated 2026-12-11 for CircuitPython 11.0.0 (#1528). `storage.map_file` hands back read-only `memoryview`s over a CIRCUITPY file's flash runs. The device reads no data that mapping would keep off the heap, so nothing uses it. The verdict needed no board run: no candidate saves more than about 1 KB of the 146 KB the heap holds after the benchmark boot, and none sits on a path the benchmark's frames take.
+
+| Read-only data | Where | Size | Heap it costs now | What mapping would save |
+|---|---|---:|---|---|
+| Pack manifests and `scene.json` | CIRCUITPY `packs/`, read once at boot | 7.3 KB in 13 files, the largest 2.3 KB | Only the parsed records; `json.load` reads a native stream one byte at a time, so the file's text never sits on the heap | Nothing: the parsed records stay on the heap either way |
+| `aura-device.json`, `aura-boot.json` | CIRCUITPY root, read once at boot | 1.7 KB and 39 B | As above | Nothing, and a mapped file can't be rewritten from the device until the next reload |
+| WAV clips | CIRCUITPY `packs/` | 559 KB in 18 clips, 16-bit mono at 11025 Hz | Two 256-byte buffers and an open file per playing voice, about 1 KB at the board's 2 voices | At most that 1 KB, by playing a `RawSample` over the mapped clip; see below |
+| `.mpy` modules | CIRCUITPY | | 11.0.0 already loads a CIRCUITPY `.mpy` through its flash runs, so the bytecode can stay in flash | Nothing more to gain |
+| Palette LUTs | Built in code | | Not read from any file | Not applicable |
+
+Swapping `audiocore.WaveFile` for a `RawSample` over a mapped clip saves too little to pay for what it costs:
+
+- The views are bytes, while the mixer plays 16-bit signed samples.
+- A clip stored in more than one flash run comes back as several views.
+- Clips from a card pack must still stream through `WaveFile`, so the device would need two audio paths.
+- The `benchmark` scene plays no sound, so audio refills don't affect its frame time.
+
+Data on the SD **Card** can't be mapped: the card's `aura_packs` (JSON, WAV and modules) and `aura-state.json`, which the device rewrites anyway. That rules out none of the candidates above, because none of them was worth mapping from flash either.
+
+Reopen this if the device comes to hold a large read-only table loaded from a file, such as a baked palette or a lookup table bigger than a few KB.
+
 ## Results
 
 Each measured build adds a section, newest first, headed with the board, firmware version, commit and build mode.
