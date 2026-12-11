@@ -20,7 +20,8 @@ def run_scene() -> None:
     On a board with PSRAM, CircuitPython 11 puts the heap there first, and the
     whole tick runs slower. Inside ``microcontroller.internal_memory`` every
     allocation goes to internal SRAM instead, so ``_boot_and_tick``'s imports sit
-    inside the block too: the modules' code is as hot as the frame state.
+    inside the block too: the objects an import creates (functions, class and
+    module dicts) are read every tick, like the frame state.
     ``docs/perf/frame-rate.md`` has the measurements.
     """
     internal_memory = microcontroller.internal_memory

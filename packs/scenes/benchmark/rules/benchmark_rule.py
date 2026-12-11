@@ -19,6 +19,9 @@ SCOPE: Final = Scope.Global.MAIN
 TAG: Final = "BENCH"
 END_MARKER: Final = TAG + " end"
 
+SETTLE_SECONDS: Final = 30.0
+"""How long after boot the first effect waits: see ``docs/perf/frame-rate.md``."""
+
 EFFECT_SECONDS: Final = 20.0
 WARM_UP_SECONDS: Final = 3.0
 _LEVEL: Final = 10
@@ -51,7 +54,7 @@ _progress: Final = StateSlot("bench_progress", lambda s: _Progress(), _Progress)
 
 
 class BenchmarkRule(GameRule):
-    """Plays each of ``EFFECTS`` for ``EFFECT_SECONDS`` and prints its frame rate.
+    """Plays each of ``EFFECTS`` for ``EFFECT_SECONDS``, from ``SETTLE_SECONDS`` after boot.
 
     The first ``WARM_UP_SECONDS`` of each effect are not counted. Each effect
     prints one line, ``BENCH <effect> fps=<frames per second>``, and the last
@@ -72,7 +75,8 @@ class BenchmarkRule(GameRule):
             return
         now = state.total
         if index < 0:
-            progress.start(0, now, state)
+            if now >= SETTLE_SECONDS:
+                progress.start(0, now, state)
             return
         if now - progress.effect_start < WARM_UP_SECONDS:
             return

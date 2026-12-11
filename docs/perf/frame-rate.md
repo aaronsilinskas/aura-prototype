@@ -4,7 +4,9 @@ How fast the device renders, measured with the `benchmark` scene, so a firmware 
 
 ## How it is measured
 
-The `benchmark` scene (`packs/scenes/benchmark/rules/benchmark_rule.py`) plays the `elements` effects in `EFFECTS` in turn on `global.main`, each picked for a different render profile: a single flame layer, a sparkle layer, summed float samples looked up in a palette, and three summed color layers. Each plays for `EFFECT_SECONDS`, of which the first `WARM_UP_SECONDS` aren't counted. A frame is one whole tick: rules, effects and every output.
+The `benchmark` scene (`packs/scenes/benchmark/rules/benchmark_rule.py`) plays the `elements` effects in `EFFECTS` in turn on `global.main`, each picked for a different render profile: a single flame layer, a sparkle layer, summed float samples looked up in a palette, and three summed color layers. The first starts `SETTLE_SECONDS` after boot. Each plays for `EFFECT_SECONDS`, of which the first `WARM_UP_SECONDS` aren't counted. A frame is one whole tick: rules, effects and every output.
+
+The settle exists because of the SD card. For about 20 s after each boot, the host has the board's SD card mounted as a volume, and every tick runs about four times slower, whatever is playing. Every section before the `30 s settle` one started `fire` on the first tick and counted it from 3 s, inside that window, so their `fire` figures measure the host's reads more than the effect. The `30 s settle` section has the evidence. The margin is small: on the measuring host the window ended about 25 s after boot, so lengthen `SETTLE_SECONDS` if `fire`'s boots spread again on another host.
 
 `scripts/frame_rate_sweep.py` boots the scene `BOOTS` times at each pixel count in `COUNTS`, and drops a count when a boot raises `MemoryError` or any effect runs below `MIN_FPS`. Its module docstring says how it resizes the strip and what it puts back afterwards.
 
@@ -44,6 +46,61 @@ Reopen this if the device comes to hold a large read-only table loaded from a fi
 ## Results
 
 Each measured build adds a section, newest first, headed with the board, firmware version, commit and build mode.
+
+## Pimoroni Pico Plus 2 (RP2350B), CircuitPython 11.0.0, 6962a6fa, compiled .mpy, internal SRAM, 30 s settle
+
+Measured 2026-12-11 on the same board, `aura-device.json` and libraries as the internal-SRAM section below, with bytecode only: this build predates native `effects/`, the section below. It has two changes. The benchmark now waits `SETTLE_SECONDS` (30 s) after boot before its first effect. `FlameLayer` asks a `bytearray` flag rather than its spark set whether a cell holds a spark, and `sample` inlines its `lerp`. Verdict: keep both.
+
+**Why `fire` varied, and why it looked slow.** `fire` is the benchmark's first effect, and before this build it started 3 s after boot. For about the first 20 s after each boot, the host had the board's SD card mounted as a volume (`DATA 1`), and the device ran every tick about four times slower, whatever was playing. So the slowdown was the first effect's slot, not `fire`:
+
+- In a profiled boot, a fixed 200-iteration empty loop timed inside each tick took 2.0-2.3 ms while `fire` played, against 0.41-0.53 ms during every other effect. `SplitMerge` and the NeoPixel output, which do the same work for every effect, took four times as long during `fire`.
+- With `dark` moved to the first slot, `dark` ran at 13.6-14.7 FPS instead of 33-34, and `fire`, played later in the same boot, ran at normal speed.
+- With the SD card disabled in `aura-device.json`, `fire` ran at 35.1 FPS in the first slot, against 14.1-14.5 with it enabled. Disabling the radio, audio or IR instead left it slow, at 14.5-19.4 FPS. IR off sped up every effect, by 20-64%.
+- The slowdown stayed with `FlameLayer.update` replaced by a bare `return`, with `sample` returning `0.0`, with its `random.randint` calls removed, and with `fire` built from `dark`'s `SparkleLayer`.
+- Recording `ls /Volumes` once a second during two boots showed `DATA 1` mounted for 20-22 s, starting a few seconds into the boot. The card carries the host's `.Trashes` and `.Spotlight-V100` folders.
+
+How much of each boot's first slot the host's reads cover depends on the host, which likely explains the twofold split between boots on 10.3.2. It also bears on `fire`'s large gain from native code in the section below, which still measured `fire` in the first slot. Read `fire` in every older bytecode section as mostly a measurement of the host's reads, and in the native section as a comparison between builds under the same reads, not as `fire`'s settled rate.
+
+**What `fire` itself costs.** Timed alone on the device, inside `internal_memory`, with a throwaway microbenchmark during #1530 (PR #1537 history), the fire effect's `update` and `render` take 1.0 and 1.7 ms at 24 pixels and 9.1 and 17.9 ms at 250, a small part of a tick. Its own loops are interpreter-bound: an empty loop pass costs 1.8 µs per cell, and `i not in` the 10-spark set costs 7.8 µs, where a `bytearray` flag costs 1.8 µs. CircuitPython keeps that set's 10 entries in a 10-slot table, so a cell that isn't a spark probes all 10. A `lerp` call costs 5.2 µs more than the same sum written inline in a bare loop; inside `sample`, which needs an extra local for it, inlining saves about 2.2 µs per pixel. `%` costs 0.7 µs and `random.randint` 7 µs per call. The spark positions don't change the cost: `update` at 60 pixels took 2.31-2.35 ms across six seeds.
+
+| Microbenchmark, µs per call | 24 px | 60 px | 120 px | 250 px |
+|---|---:|---:|---:|---:|
+| `update`, spark set (before) | 1009 | 2594 | 5136 | 10423 |
+| `update`, `bytearray` flag (this build) | 977 | 2332 | 4527 | 9056 |
+| `render`, `lerp` call (before) | 1791 | 4425 | 8783 | 18469 |
+| `render`, inline (this build) | 1740 | 4294 | 8539 | 17905 |
+| `sample` alone, `lerp` call (before) | 989 | 2472 | 4941 | 10294 |
+| `sample` alone, inline (this build) | 900 | 2240 | 4471 | 9311 |
+
+As bytecode, the `FlameLayer` change saves 3-13% of `fire`'s own work, under 2% of a tick. Compiled native it pays far more. In a two-boot check of native `effects/` (#1536's build) with and without the change, `fire` went from 17.5 to 29.5 FPS at 60 pixels (+69%) and from 8.5 to 13.1 at 250 (+54%), while the other effects stayed within 2%. Both builds played `fire` in the first slot, as #1536's sweep did, so this compares the two under the same host reads. Native code likely loses less to those reads than bytecode does, so `fire`'s own work is a larger share of its tick there; that wasn't measured.
+
+**This sweep.** With the settle, `fire`'s boots agree to within 1.1 FPS (3%) at every count, against at most 0.5 FPS (2%) for the other effects. It is 2.5-3.3 times as fast as the internal-SRAM section's `fire` and beats 10.3.2 at every count. `dark`, `lightning` and `time` are within 4% of the internal-SRAM section: the change doesn't touch them. 500 pixels now holds `MIN_FPS` for every effect, so the max rises to 500. The change from 10.3.2 compares with its bimodal `fire` means.
+
+| Effect | Pixels | Mean FPS | Spread (min-max) | Change from internal SRAM | Change from 10.3.2 |
+|---|---:|---:|---:|---:|---:|
+| fire | 24 | 36.1 | 35.4-36.5 | +149% | +86% |
+| fire | 60 | 24.5 | 24.2-24.8 | +166% | +121% |
+| fire | 120 | 16.5 | 16.4-16.5 | +217% | +170% |
+| fire | 250 | 9.6 | 9.3-9.9 | +231% | +66% |
+| fire | 500 | 5.5 | 5.4-5.5 | new | +10% |
+| dark | 24 | 33.1 | 33.0-33.1 | -2% | +79% |
+| dark | 60 | 22.0 | 21.7-22.2 | -3% | +48% |
+| dark | 120 | 14.2 | 14.0-14.3 | +1% | +21% |
+| dark | 250 | 7.8 | 7.6-7.9 | -4% | -3% |
+| dark | 500 | 4.4 | 4.4-4.5 | new | -14% |
+| lightning | 24 | 23.6 | 23.5-23.6 | -2% | +36% |
+| lightning | 60 | 16.1 | 16.0-16.2 | -4% | +18% |
+| lightning | 120 | 10.6 | 10.5-10.7 | -2% | +1% |
+| lightning | 250 | 6.2 | 6.1-6.4 | -2% | -9% |
+| lightning | 500 | 3.4 | 3.3-3.4 | new | -17% |
+| time | 24 | 24.4 | 24.4-24.4 | -2% | +36% |
+| time | 60 | 17.3 | 17.3-17.3 | -3% | +18% |
+| time | 120 | 11.7 | 11.7-11.7 | +0% | +2% |
+| time | 250 | 6.9 | 6.7-7.1 | +0% | -12% |
+| time | 500 | 3.9 | 3.8-3.9 | new | -20% |
+
+Dropped: 1000 px (`lightning` at 1.9 FPS).
+Max: 500 px, up from 250 px.
 
 ## Pimoroni Pico Plus 2 (RP2350B), CircuitPython 11.0.0, 2f7fb2ab, native .mpy for effects, internal SRAM
 
@@ -108,7 +165,7 @@ Measured 2026-12-11 on the same board, `aura-device.json` and libraries as the 1
 
 Every effect is faster than on plain 11.0.0 at every pixel count, by more than the spread of either build: 16-48% for `fire` and 27-94% for the others. `dark`, `lightning` and `time` now beat 10.3.2 up to 120 pixels, and come within 12% of it at 250. No boot raised `MemoryError`, including at 500 and 1000 pixels. After the boot at the board's own 75 pixels, the heap held 146 KB, and the largest `bytearray` that internal SRAM could still take was 234 KB. That is the benchmark scene's margin only: inside the block a full SRAM raises `MemoryError` rather than spilling into PSRAM, so a much larger scene, or a driver that needs a large SRAM buffer, can run out.
 
-Placing only the scene's ticks in internal SRAM, after the imports and the hardware, was a smaller win in a two-boot check against the same build without the block: 2-8% at 60 pixels and 8-15% at 250, where opening the block in `code.py`, around every import, gained 27-42% at 60. That check's 60-pixel rates ran below the full sweep's, so take the two-boot figures as a comparison between placements only. The modules' code is as hot as the frame state, so the imports go inside the block too.
+Placing only the scene's ticks in internal SRAM, after the imports and the hardware, was a smaller win in a two-boot check against the same build without the block: 2-8% at 60 pixels and 8-15% at 250, where opening the block in `code.py`, around every import, gained 27-42% at 60. That check's 60-pixel rates ran below the full sweep's, so take the two-boot figures as a comparison between placements only. 11.0.0 runs imported bytecode in place from flash, so the bytecode itself does not move. What the imports create does: function objects, class and module dicts, and constant tables. The likely explanation is that the tick reads these as often as the frame state, so the imports go inside the block too.
 
 `fire` gains least and stays 15-50% below 10.3.2. Its boots spread wider than the other effects' at 24 and 60 pixels (13.6-16.0 and 8.7-10.1 FPS), though not by the twofold split seen on 10.3.2. Where its state lives explains part of its 11.0.0 slowdown, not all of it.
 

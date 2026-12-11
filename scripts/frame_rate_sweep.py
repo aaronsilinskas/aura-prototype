@@ -38,6 +38,7 @@ from packs.scenes.benchmark.rules.benchmark_rule import (
     EFFECTS,
     END_MARKER,
     SCOPE,
+    SETTLE_SECONDS,
     TAG,
 )
 from scripts.deploy import DEFAULT_MOUNT
@@ -50,7 +51,7 @@ _SCENE: Final = "benchmark"
 _REPO_ROOT: Final = Path(__file__).resolve().parent.parent
 _EXAMPLE: Final = _REPO_ROOT / "examples" / "hardware" / "scene_demo.py"
 _START_UP_SECONDS: Final = 70.0
-_BOOT_SECONDS: Final = EFFECT_SECONDS * len(EFFECTS) + _START_UP_SECONDS
+_BOOT_SECONDS: Final = SETTLE_SECONDS + EFFECT_SECONDS * len(EFFECTS) + _START_UP_SECONDS
 
 _CONFIG_NAME: Final = "aura-device.json"
 
