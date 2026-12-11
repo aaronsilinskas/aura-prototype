@@ -4,7 +4,9 @@ How fast the device renders, measured with the `benchmark` scene, so a firmware 
 
 ## How it is measured
 
-The `benchmark` scene (`packs/scenes/benchmark/rules/benchmark_rule.py`) plays the `elements` effects in `EFFECTS` in turn on `global.main`, each picked for a different render profile: a single flame layer, a sparkle layer, summed float samples looked up in a palette, and three summed color layers. Each plays for `EFFECT_SECONDS`, of which the first `WARM_UP_SECONDS` aren't counted. A frame is one whole tick: rules, effects and every output.
+The `benchmark` scene (`packs/scenes/benchmark/rules/benchmark_rule.py`) plays the `elements` effects in `EFFECTS` in turn on `global.main`, each picked for a different render profile: a single flame layer, a sparkle layer, summed float samples looked up in a palette, and three summed color layers. The first starts `SETTLE_SECONDS` after boot. Each plays for `EFFECT_SECONDS`, of which the first `WARM_UP_SECONDS` aren't counted. A frame is one whole tick: rules, effects and every output.
+
+The settle exists because of the SD card. The device presents its mounted card to the host over USB, and after each boot the host mounts it and reads it for about 20 s. Until that ends, every tick runs about four times slower, whatever is playing. Builds before the fire-variance section below started `fire` 3 s after boot, inside that window, so their `fire` figures measure the host's reads more than the effect.
 
 `scripts/frame_rate_sweep.py` boots the scene `BOOTS` times at each pixel count in `COUNTS`, and drops a count when a boot raises `MemoryError` or any effect runs below `MIN_FPS`. Its module docstring says how it resizes the strip and what it puts back afterwards.
 
