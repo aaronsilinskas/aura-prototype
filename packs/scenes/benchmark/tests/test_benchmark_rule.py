@@ -95,14 +95,19 @@ def test_an_effect_plays_for_20_seconds_before_its_line():
     assert (before, bench.lines) == ([], ["BENCH fire fps=10.0"])
 
 
-def test_after_the_end_marker_it_stops_the_effect_and_prints_nothing_more():
+def test_after_the_last_effect_it_stops_the_effect():
+    bench = Bench()
+
+    bench.play(85.0, 0.1)
+
+    assert bench.effects.stopped == [Scope.Global.MAIN]
+
+
+def test_after_the_end_marker_it_starts_and_prints_nothing_more():
     bench = Bench()
     bench.play(85.0, 0.1)
+    started, lines = len(bench.effects.started), len(bench.lines)
 
     bench.play(30.0, 0.1)
 
-    assert (bench.effects.stopped, len(bench.effects.started), bench.lines[-1]) == (
-        [Scope.Global.MAIN],
-        4,
-        "BENCH end",
-    )
+    assert (len(bench.effects.started), len(bench.lines)) == (started, lines)

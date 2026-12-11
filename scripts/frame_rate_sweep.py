@@ -6,15 +6,17 @@ Usage
 
 For each count it writes the count into the first NeoPixel strip of the
 device's ``aura-device.json``, as one ``global.main`` segment covering the
-whole strip (the physical strip doesn't change), then deploys and captures
-three boots with deploy-watch (``--scene benchmark``). A count is dropped,
+whole strip (the physical strip doesn't change; other pixel entries that show
+``global.main`` are disabled), then deploys and captures three boots with
+deploy-watch (``--scene benchmark``), checking each built that many pixels. A count is dropped,
 and the drop recorded, when a boot raises ``MemoryError`` or any effect runs
 below ``MIN_FPS``. The original ``aura-device.json`` is put back at the end,
 including on failure.
 
 Prints a Markdown table of each effect's mean frame rate at each count across
 the boots, and their spread, then the dropped counts and the largest count
-that remains. Progress goes to stderr.
+that remains. Progress goes to stderr. If the sweep stops on an error, it
+prints what it measured before it stopped.
 """
 
 import argparse
@@ -30,7 +32,13 @@ if not __package__:
     # Run as a file: put the repo root on the path so the package imports resolve.
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from packs.scenes.benchmark.rules.benchmark_rule import EFFECTS, END_MARKER, SCOPE, TAG
+from packs.scenes.benchmark.rules.benchmark_rule import (
+    EFFECT_SECONDS,
+    EFFECTS,
+    END_MARKER,
+    SCOPE,
+    TAG,
+)
 from scripts.deploy import DEFAULT_MOUNT
 
 COUNTS: Final = (24, 60, 120, 250, 500, 1000)
@@ -40,8 +48,8 @@ MIN_FPS: Final = 2.0
 _SCENE: Final = "benchmark"
 _REPO_ROOT: Final = Path(__file__).resolve().parent.parent
 _EXAMPLE: Final = _REPO_ROOT / "examples" / "hardware" / "scene_demo.py"
-_BOOT_SECONDS: Final = 150.0
-"""deploy-watch's bound on one boot: four 20 s effects plus start-up, with room to spare."""
+_START_UP_SECONDS: Final = 70.0
+_BOOT_SECONDS: Final = EFFECT_SECONDS * len(EFFECTS) + _START_UP_SECONDS
 
 _CONFIG_NAME: Final = "aura-device.json"
 
@@ -49,75 +57,118 @@ Capture = Callable[[], list[str]]
 """Deploys and boots the benchmark once, returning the device's lines from that boot."""
 
 
-class SweepError(Exception):
-    """The sweep can't go on: a refused config, or a boot that failed other than by a drop."""
-
-
 class Sweep:
     """What a sweep measured: frame rates per effect and count, and the counts it dropped."""
 
-    __slots__ = ("dropped", "fps", "kept")
+    __slots__ = ("dropped", "kept", "rates")
 
     def __init__(self) -> None:
-        self.fps: dict[tuple[str, int], list[float]] = {}
+        self.rates: dict[tuple[str, int], list[float]] = {}
         self.kept: list[int] = []
         self.dropped: dict[int, str] = {}
 
+    def keep(self, count: int, boots: list[dict[str, float]]) -> None:
+        """Record *count* as measured, with each boot's frame rate per effect."""
+        self.kept.append(count)
+        for rates in boots:
+            for effect in EFFECTS:
+                self.rates.setdefault((effect, count), []).append(rates[effect])
+
+    def drop(self, count: int, reason: str) -> None:
+        self.dropped[count] = reason
+
+
+class SweepError(Exception):
+    """The sweep can't go on: a refused config, or a boot that failed other than by a drop.
+
+    ``partial`` holds what the sweep measured before it stopped, if it started.
+    """
+
+    def __init__(self, message: str, partial: Sweep | None = None) -> None:
+        super().__init__(message)
+        self.partial = partial
+
+
+def _first_strip(config: dict) -> dict:
+    for entry in config.get("pixels", []):
+        if entry.get("type") == "neopixel":
+            return entry
+    raise SweepError(f"{_CONFIG_NAME} has no NeoPixel strip to resize")
+
 
 def resize_strip(config_text: str, count: int) -> str:
-    """Return *config_text* with its first NeoPixel strip set to *count* pixels in one segment.
+    """Return *config_text* with its first NeoPixel strip as one *count*-pixel ``SCOPE`` segment.
+
+    Every other pixel entry that shows ``SCOPE`` is disabled, so only that strip
+    renders the benchmark.
 
     Raises:
         SweepError: the config has no NeoPixel strip.
     """
     config = json.loads(config_text)
-    for entry in config.get("pixels", []):
-        if entry.get("type") == "neopixel":
-            entry["count"] = count
-            entry["scope_pixels"] = {SCOPE.keys[0]: [0, count]}
-            return json.dumps(config, indent=2) + "\n"
-    raise SweepError(f"{_CONFIG_NAME} has no NeoPixel strip to resize")
+    strip = _first_strip(config)
+    scope = SCOPE.keys[0]
+    for entry in config["pixels"]:
+        if entry is not strip and scope in {
+            **entry.get("scope_pixels", {}),
+            **entry.get("scope_rows", {}),
+        }:
+            entry["enabled"] = False
+    strip["count"] = count
+    strip["scope_pixels"] = {scope: [0, count]}
+    return json.dumps(config, indent=2) + "\n"
 
 
-def _parse_boot(lines: Iterable[str]) -> tuple[dict[str, float], bool, bool]:
-    """Return a boot's frame rate per effect, whether it raised MemoryError and whether it ended."""
-    fps: dict[str, float] = {}
-    memory_error = False
-    ended = False
-    for line in lines:
-        if "MemoryError" in line:
-            memory_error = True
-        elif line.strip() == END_MARKER:
-            ended = True
-        elif line.startswith(TAG + " ") and " fps=" in line:
-            effect, _, value = line[len(TAG) + 1 :].partition(" fps=")
-            fps[effect] = float(value)
-    return fps, memory_error, ended
+class _Boot:
+    """What one boot printed: the strip count it built, its frame rates, and how it ended."""
+
+    __slots__ = ("ended", "memory_error", "pixels", "rates")
+
+    def __init__(self, lines: Iterable[str], pin: str) -> None:
+        self.rates: dict[str, float] = {}
+        self.pixels: int | None = None
+        self.memory_error = False
+        self.ended = False
+        built = f" neopixel pin={pin} count="
+        for line in lines:
+            if "MemoryError" in line:
+                self.memory_error = True
+            elif line.strip() == END_MARKER:
+                self.ended = True
+            elif built in line:
+                self.pixels = int(line.partition(built)[2].split()[0])
+            elif line.startswith(TAG + " ") and " fps=" in line:
+                effect, _, value = line[len(TAG) + 1 :].partition(" fps=")
+                self.rates[effect] = float(value)
 
 
 def _measure(
-    count: int, boots: int, capture: Capture, sweep: Sweep, progress: Callable[[str], None]
+    count: int,
+    pin: str,
+    boots: int,
+    capture: Capture,
+    sweep: Sweep,
+    progress: Callable[[str], None],
 ) -> None:
     measured: list[dict[str, float]] = []
-    for boot in range(boots):
-        progress(f"{count} px: boot {boot + 1} of {boots}")
-        fps, memory_error, ended = _parse_boot(capture())
-        if memory_error:
-            sweep.dropped[count] = "MemoryError"
+    for number in range(1, boots + 1):
+        progress(f"{count} px: boot {number} of {boots}")
+        boot = _Boot(capture(), pin)
+        if boot.memory_error:
+            sweep.drop(count, "MemoryError")
             return
-        if not ended:
+        if boot.pixels != count:
+            raise SweepError(f"the boot at {count} px built {boot.pixels} pixels on {pin}")
+        if not boot.ended:
             raise SweepError(f"the boot at {count} px ended without '{END_MARKER}'")
         for effect in EFFECTS:
-            if effect not in fps:
+            if effect not in boot.rates:
                 raise SweepError(f"the boot at {count} px printed no frame rate for {effect}")
-            if fps[effect] < MIN_FPS:
-                sweep.dropped[count] = f"{effect} at {fps[effect]} FPS"
+            if boot.rates[effect] < MIN_FPS:
+                sweep.drop(count, f"{effect} at {boot.rates[effect]} FPS")
                 return
-        measured.append(fps)
-    sweep.kept.append(count)
-    for fps in measured:
-        for effect in EFFECTS:
-            sweep.fps.setdefault((effect, count), []).append(fps[effect])
+        measured.append(boot.rates)
+    sweep.keep(count, measured)
 
 
 def run_sweep(
@@ -132,16 +183,21 @@ def run_sweep(
 
     Raises:
         SweepError: the config has no NeoPixel strip (nothing is written), or
-            a boot failed other than by a drop. The config is restored first.
+            a boot failed other than by a drop, or built the wrong pixel count.
+            The config is restored first, and the error carries what was measured.
     """
     config_path = mount / _CONFIG_NAME
     original = config_path.read_bytes()
+    pin = _first_strip(json.loads(original))["pin"]
     resized = {count: resize_strip(original.decode(), count) for count in counts}
     sweep = Sweep()
     try:
         for count in counts:
             config_path.write_text(resized[count])
-            _measure(count, boots, capture, sweep, progress)
+            _measure(count, pin, boots, capture, sweep, progress)
+    except SweepError as exc:
+        exc.partial = sweep
+        raise
     finally:
         config_path.write_bytes(original)
     return sweep
@@ -155,9 +211,9 @@ def format_report(sweep: Sweep) -> str:
     ]
     for effect in EFFECTS:
         for count in sweep.kept:
-            fps = sweep.fps[(effect, count)]
-            mean = sum(fps) / len(fps)
-            lines.append(f"| {effect} | {count} | {mean:.1f} | {min(fps):.1f}-{max(fps):.1f} |")
+            rates = sweep.rates[(effect, count)]
+            mean = sum(rates) / len(rates)
+            lines.append(f"| {effect} | {count} | {mean:.1f} | {min(rates):.1f}-{max(rates):.1f} |")
     lines.append("")
     for count, reason in sweep.dropped.items():
         lines.append(f"Dropped: {count} px ({reason}).")
@@ -213,6 +269,8 @@ def main(argv: list[str] | None = None) -> None:
     try:
         sweep = run_sweep(args.mount, deploy_watch_capture(args.mount))
     except SweepError as exc:
+        if exc.partial is not None and (exc.partial.kept or exc.partial.dropped):
+            print(format_report(exc.partial))
         print(f"Error: {exc}", file=sys.stderr)
         sys.exit(1)
     print(format_report(sweep))

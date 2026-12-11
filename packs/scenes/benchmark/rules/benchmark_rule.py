@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from engine.engine import GameRule
 from engine.input import InputEvents
-from engine.state import GameState, Scope
+from engine.state import GameState, Scope, StateSlot
 
 TYPE_CHECKING = False
 
@@ -22,19 +22,32 @@ END_MARKER: Final = TAG + " end"
 EFFECT_SECONDS: Final = 20.0
 WARM_UP_SECONDS: Final = 3.0
 _LEVEL: Final = 10
-
-_INDEX: Final = "bench_index"
-_EFFECT_START: Final = "bench_effect_start"
-_WINDOW_START: Final = "bench_window_start"
-_FRAMES: Final = "bench_frames"
 _DONE: Final = len(EFFECTS)
 
 
-def _start(index: int, now: float, state: GameState) -> None:
-    state.effect_controls.set_effect(SCOPE, "elements." + EFFECTS[index], {"level": _LEVEL})
-    state.set(_INDEX, index)
-    state.set(_EFFECT_START, now)
-    state.set(_FRAMES, -1)
+class _Progress:
+    """Which effect is playing, since when, and the frames counted since its warm-up ended.
+
+    ``index`` is -1 before the first effect and ``len(EFFECTS)`` after the last;
+    ``frames`` is -1 until the warm-up ends.
+    """
+
+    __slots__ = ("effect_start", "frames", "index", "window_start")
+
+    def __init__(self) -> None:
+        self.index: int = -1
+        self.effect_start: float = 0.0
+        self.window_start: float = 0.0
+        self.frames: int = -1
+
+    def start(self, index: int, now: float, state: GameState) -> None:
+        state.effect_controls.set_effect(SCOPE, "elements." + EFFECTS[index], {"level": _LEVEL})
+        self.index = index
+        self.effect_start = now
+        self.frames = -1
+
+
+_progress: Final = StateSlot("bench_progress", lambda s: _Progress(), _Progress)
 
 
 class BenchmarkRule(GameRule):
@@ -53,32 +66,30 @@ class BenchmarkRule(GameRule):
         self.on(InputEvents.Sensors, self._handle)
 
     def _handle(self, event: InputEvents.Sensors, state: GameState) -> None:
-        index = state.get(_INDEX, -1)
+        progress = _progress(state)
+        index = progress.index
         if index == _DONE:
             return
         now = state.total
         if index < 0:
-            _start(0, now, state)
+            progress.start(0, now, state)
             return
-        start = state.get(_EFFECT_START, now)
-        if now - start < WARM_UP_SECONDS:
+        if now - progress.effect_start < WARM_UP_SECONDS:
             return
-        frames = state.get(_FRAMES, -1)
-        if frames < 0:
-            state.set(_FRAMES, 0)
-            state.set(_WINDOW_START, now)
+        if progress.frames < 0:
+            progress.frames = 0
+            progress.window_start = now
             return
-        frames += 1
-        if now - start < EFFECT_SECONDS:
-            state.set(_FRAMES, frames)
+        progress.frames += 1
+        if now - progress.effect_start < EFFECT_SECONDS:
             return
-        fps = frames / (now - state.get(_WINDOW_START, now))
-        self._output(f"{TAG} {EFFECTS[index]} fps={fps:.1f}")
+        rate = progress.frames / (now - progress.window_start)
+        self._output(f"{TAG} {EFFECTS[index]} fps={rate:.1f}")
         if index + 1 < _DONE:
-            _start(index + 1, now, state)
+            progress.start(index + 1, now, state)
             return
         state.effect_controls.stop_effect(SCOPE)
-        state.set(_INDEX, _DONE)
+        progress.index = _DONE
         self._output(END_MARKER)
 
 
