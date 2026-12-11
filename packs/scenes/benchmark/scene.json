@@ -1,0 +1,7 @@
+{
+  "version": "1.0",
+  "effect_packs": [
+    { "name": "elements", "version": "1.0" }
+  ],
+  "rule_packs": []
+}
