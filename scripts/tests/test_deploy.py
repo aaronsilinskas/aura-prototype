@@ -22,8 +22,8 @@ from scripts.tests.helpers import FakeToolchain
 
 def make_source_tree(root: Path) -> None:
     """Create a minimal fake source tree that mirrors the real repo layout."""
-    (root / "effects").mkdir()
-    (root / "effects" / "render.py").write_text("# render")
+    (root / "app").mkdir()
+    (root / "app" / "render.py").write_text("# render")
 
     (root / "engine").mkdir()
     (root / "engine" / "timer.py").write_text("# timer")
@@ -309,7 +309,7 @@ def test_module_directories_are_synced_to_mount(tmp_path: Path) -> None:
     mount.mkdir()
 
     plan_and_execute(None, mount, source_root=source)
-    assert (mount / "effects" / "render.mpy").exists()
+    assert (mount / "app" / "render.mpy").exists()
     assert (mount / "engine" / "timer.mpy").exists()
     assert (mount / "magic" / "aura.mpy").exists()
 
@@ -334,8 +334,8 @@ def test_existing_destination_file_is_not_overwritten(tmp_path: Path) -> None:
     make_source_tree(source)
     mount = tmp_path / "mount"
     mount.mkdir()
-    (mount / "effects").mkdir()
-    dest = mount / "effects" / "render.mpy"
+    (mount / "app").mkdir()
+    dest = mount / "app" / "render.mpy"
     dest.write_bytes(b"DEVICE_MPY")
 
     plan_and_execute(None, mount, source_root=source)
@@ -352,11 +352,11 @@ def test_file_within_fat32_tolerance_is_skipped(tmp_path: Path) -> None:
     make_source_tree(source)
     mount = tmp_path / "mount"
     mount.mkdir()
-    (mount / "effects").mkdir()
+    (mount / "app").mkdir()
     # The mtime skip is compared against the staging .mpy, not the source .py.
-    dest = mount / "effects" / "render.mpy"
+    dest = mount / "app" / "render.mpy"
     dest.write_bytes(b"DEVICE_MPY")
-    src = source / "effects" / "render.py"
+    src = source / "app" / "render.py"
     os.utime(src, (_BASE_TIME, _BASE_TIME))
     os.utime(dest, (_BASE_TIME - 1, _BASE_TIME - 1))  # 1 s behind — within tolerance
 
@@ -371,10 +371,10 @@ def test_file_at_fat32_boundary_is_skipped(tmp_path: Path) -> None:
     make_source_tree(source)
     mount = tmp_path / "mount"
     mount.mkdir()
-    (mount / "effects").mkdir()
-    dest = mount / "effects" / "render.mpy"
+    (mount / "app").mkdir()
+    dest = mount / "app" / "render.mpy"
     dest.write_bytes(b"DEVICE_MPY")
-    src = source / "effects" / "render.py"
+    src = source / "app" / "render.py"
     os.utime(src, (_BASE_TIME, _BASE_TIME))
     os.utime(dest, (_BASE_TIME - 2, _BASE_TIME - 2))  # exactly 2 s — still within tolerance
 
@@ -389,10 +389,10 @@ def test_stale_destination_file_is_overwritten(tmp_path: Path) -> None:
     make_source_tree(source)
     mount = tmp_path / "mount"
     mount.mkdir()
-    (mount / "effects").mkdir()
-    dest = mount / "effects" / "render.mpy"
+    (mount / "app").mkdir()
+    dest = mount / "app" / "render.mpy"
     dest.write_bytes(b"STALE_MPY")
-    src = source / "effects" / "render.py"
+    src = source / "app" / "render.py"
     os.utime(src, (_BASE_TIME, _BASE_TIME))
     os.utime(dest, (_BASE_TIME - 3, _BASE_TIME - 3))  # 3 s behind — outside tolerance
 
@@ -443,8 +443,8 @@ def test_stale_py_file_is_deleted_from_mount(tmp_path: Path) -> None:
     make_source_tree(source)
     mount = tmp_path / "mount"
     mount.mkdir()
-    (mount / "effects").mkdir()
-    stale = mount / "effects" / "old_module.py"
+    (mount / "app").mkdir()
+    stale = mount / "app" / "old_module.py"
     stale.write_text("# stale")
 
     plan_and_execute(None, mount, source_root=source)
@@ -458,8 +458,8 @@ def test_live_mpy_file_is_not_deleted_from_mount(tmp_path: Path) -> None:
     make_source_tree(source)
     mount = tmp_path / "mount"
     mount.mkdir()
-    (mount / "effects").mkdir()
-    existing = mount / "effects" / "render.mpy"
+    (mount / "app").mkdir()
+    existing = mount / "app" / "render.mpy"
     existing.write_bytes(b"DEVICE_MPY")
 
     plan_and_execute(None, mount, source_root=source)
@@ -473,8 +473,8 @@ def test_stale_excluded_suffix_file_on_mount_is_not_pruned(tmp_path: Path) -> No
     make_source_tree(source)
     mount = tmp_path / "mount"
     mount.mkdir()
-    (mount / "effects").mkdir()
-    stale_pyc = mount / "effects" / "old_module.pyc"
+    (mount / "app").mkdir()
+    stale_pyc = mount / "app" / "old_module.pyc"
     stale_pyc.write_text("")
 
     plan_and_execute(None, mount, source_root=source)
@@ -486,12 +486,12 @@ def test_stale_wav_file_is_deleted_from_mount(tmp_path: Path) -> None:
     source = tmp_path / "source"
     source.mkdir()
     make_source_tree(source)
-    (source / "effects" / "sounds").mkdir()
-    (source / "effects" / "sounds" / "active.wav").write_bytes(b"")
+    (source / "app" / "sounds").mkdir()
+    (source / "app" / "sounds" / "active.wav").write_bytes(b"")
     mount = tmp_path / "mount"
     mount.mkdir()
-    (mount / "effects" / "sounds").mkdir(parents=True)
-    stale_wav = mount / "effects" / "sounds" / "old_sound.wav"
+    (mount / "app" / "sounds").mkdir(parents=True)
+    stale_wav = mount / "app" / "sounds" / "old_sound.wav"
     stale_wav.write_bytes(b"")
 
     plan_and_execute(None, mount, source_root=source)
@@ -538,8 +538,8 @@ def test_excluded_path_files_on_mount_are_not_pruned(tmp_path: Path) -> None:
     make_source_tree(source)
     mount = tmp_path / "mount"
     mount.mkdir()
-    (mount / "effects" / "tests").mkdir(parents=True)
-    legacy_test = mount / "effects" / "tests" / "old_test.py"
+    (mount / "app" / "tests").mkdir(parents=True)
+    legacy_test = mount / "app" / "tests" / "old_test.py"
     legacy_test.write_text("# legacy test")
 
     plan_and_execute(None, mount, source_root=source)
@@ -553,14 +553,14 @@ def test_empty_subdirectory_is_removed_after_pruning(tmp_path: Path) -> None:
     make_source_tree(source)
     mount = tmp_path / "mount"
     mount.mkdir()
-    (mount / "effects" / "steps").mkdir(parents=True)
-    stale = mount / "effects" / "steps" / "old_step.py"
+    (mount / "app" / "steps").mkdir(parents=True)
+    stale = mount / "app" / "steps" / "old_step.py"
     stale.write_text("# stale step")
 
     plan_and_execute(None, mount, source_root=source)
 
     assert not stale.exists()
-    assert not (mount / "effects" / "steps").exists()
+    assert not (mount / "app" / "steps").exists()
 
 
 def test_empty_subdirectory_already_on_mount_is_removed(tmp_path: Path) -> None:
@@ -568,11 +568,11 @@ def test_empty_subdirectory_already_on_mount_is_removed(tmp_path: Path) -> None:
     source.mkdir()
     make_source_tree(source)
     mount = tmp_path / "mount"
-    (mount / "effects" / "steps").mkdir(parents=True)
+    (mount / "app" / "steps").mkdir(parents=True)
 
     plan_and_execute(None, mount, source_root=source)
 
-    assert not (mount / "effects" / "steps").exists()
+    assert not (mount / "app" / "steps").exists()
 
 
 def test_module_root_removed_when_fully_pruned(tmp_path: Path) -> None:
@@ -584,14 +584,14 @@ def test_module_root_removed_when_fully_pruned(tmp_path: Path) -> None:
     (source / "magic" / "aura.py").write_text("# aura")
     mount = tmp_path / "mount"
     mount.mkdir()
-    (mount / "effects").mkdir()
-    stale = mount / "effects" / "render.py"
+    (mount / "app").mkdir()
+    stale = mount / "app" / "render.py"
     stale.write_text("# stale render")
 
     plan_and_execute(None, mount, source_root=source)
 
     assert not stale.exists()
-    assert not (mount / "effects").exists()
+    assert not (mount / "app").exists()
 
 
 def test_non_empty_directory_is_not_removed(tmp_path: Path) -> None:
@@ -600,13 +600,13 @@ def test_non_empty_directory_is_not_removed(tmp_path: Path) -> None:
     make_source_tree(source)
     mount = tmp_path / "mount"
     mount.mkdir()
-    (mount / "effects" / "steps").mkdir(parents=True)
-    stale = mount / "effects" / "steps" / "old_step.py"
+    (mount / "app" / "steps").mkdir(parents=True)
+    stale = mount / "app" / "steps" / "old_step.py"
     stale.write_text("# stale")
 
     plan_and_execute(None, mount, source_root=source)
 
-    assert (mount / "effects").exists()
+    assert (mount / "app").exists()
 
 
 def test_first_time_deploy_with_no_module_dirs_on_mount(tmp_path: Path) -> None:
@@ -627,8 +627,8 @@ def test_dry_run_does_not_delete_stale_files(tmp_path: Path) -> None:
     make_source_tree(source)
     mount = tmp_path / "mount"
     mount.mkdir()
-    (mount / "effects").mkdir()
-    stale = mount / "effects" / "old_module.py"
+    (mount / "app").mkdir()
+    stale = mount / "app" / "old_module.py"
     stale.write_text("# stale")
 
     plan_and_execute(None, mount, source_root=source, dry_run=True)
@@ -642,8 +642,8 @@ def test_dry_run_prune_output_shows_dry_run_prefix(tmp_path: Path, capsys) -> No
     make_source_tree(source)
     mount = tmp_path / "mount"
     mount.mkdir()
-    (mount / "effects").mkdir()
-    (mount / "effects" / "old_module.py").write_text("# stale")
+    (mount / "app").mkdir()
+    (mount / "app" / "old_module.py").write_text("# stale")
 
     plan_and_execute(None, mount, source_root=source, dry_run=True)
 
@@ -657,9 +657,9 @@ def test_summary_includes_pruned_count(tmp_path: Path, capsys) -> None:
     make_source_tree(source)
     mount = tmp_path / "mount"
     mount.mkdir()
-    (mount / "effects").mkdir()
-    (mount / "effects" / "old_a.py").write_text("# stale")
-    (mount / "effects" / "old_b.py").write_text("# stale")
+    (mount / "app").mkdir()
+    (mount / "app" / "old_a.py").write_text("# stale")
+    (mount / "app" / "old_b.py").write_text("# stale")
 
     plan_and_execute(None, mount, source_root=source)
 
@@ -836,8 +836,25 @@ def test_deploy_ships_mpy_not_py_for_compiled_modules(tmp_path: Path) -> None:
 
     plan_and_execute(None, mount, source_root=source)
 
-    assert (mount / "effects" / "render.mpy").exists()
-    assert not (mount / "effects" / "render.py").exists()
+    assert (mount / "app" / "render.mpy").exists()
+    assert not (mount / "app" / "render.py").exists()
+
+
+def test_deploy_replaces_a_native_modules_bytecode_mpy_with_its_architecture_mpy(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "source"
+    (source / "effects" / "layers").mkdir(parents=True)
+    (source / "effects" / "layers" / "pulse_layer.py").write_text("# pulse")
+    mount = tmp_path / "mount"
+    (mount / "effects" / "layers").mkdir(parents=True)
+    (mount / "effects" / "layers" / "pulse_layer.mpy").write_text("old bytecode")
+
+    plan_and_execute(None, mount, source_root=source)
+
+    assert sorted(p.name for p in (mount / "effects" / "layers").iterdir()) == [
+        "pulse_layer.armv7emsp.mpy"
+    ]
 
 
 def test_deploy_ships_data_files_raw(tmp_path: Path) -> None:
@@ -994,7 +1011,7 @@ def test_matching_toolchain_version_deploys_compiled_modules(tmp_path: Path) -> 
     mount.mkdir()
 
     plan_and_execute(None, mount, source_root=source)
-    assert (mount / "effects" / "render.mpy").read_text() == "FAKE_MPY:render.py"
+    assert (mount / "app" / "render.mpy").read_text() == "FAKE_MPY:render.py"
 
 
 def test_version_mismatch_compiles_nothing(tmp_path: Path) -> None:
@@ -1048,8 +1065,8 @@ def test_source_mode_ships_raw_py_files_not_compiled_mpy(tmp_path: Path) -> None
 
     plan_and_execute(None, mount, source_root=source, use_source=True)
 
-    assert (mount / "effects" / "render.py").exists()
-    assert not (mount / "effects" / "render.mpy").exists()
+    assert (mount / "app" / "render.py").exists()
+    assert not (mount / "app" / "render.mpy").exists()
 
 
 def test_source_mode_prunes_orphaned_mpy_left_by_previous_compiled_deploy(
@@ -1060,8 +1077,8 @@ def test_source_mode_prunes_orphaned_mpy_left_by_previous_compiled_deploy(
     make_source_tree(source)
     mount = tmp_path / "mount"
     mount.mkdir()
-    (mount / "effects").mkdir()
-    orphaned_mpy = mount / "effects" / "render.mpy"
+    (mount / "app").mkdir()
+    orphaned_mpy = mount / "app" / "render.mpy"
     orphaned_mpy.write_bytes(b"OLD_MPY")
 
     plan_and_execute(None, mount, source_root=source, use_source=True)
@@ -1074,8 +1091,8 @@ def test_source_mode_prunes_every_mpy_under_a_module_directory(tmp_path: Path) -
     source.mkdir()
     make_source_tree(source)
     mount = tmp_path / "mount"
-    (mount / "effects" / "tests").mkdir(parents=True)
-    orphaned_mpy = mount / "effects" / "tests" / "old_test.mpy"
+    (mount / "app" / "tests").mkdir(parents=True)
+    orphaned_mpy = mount / "app" / "tests" / "old_test.mpy"
     orphaned_mpy.write_bytes(b"OLD_MPY")
 
     plan_and_execute(None, mount, source_root=source, use_source=True)
@@ -1091,8 +1108,8 @@ def test_compiled_mode_prunes_orphaned_py_left_by_previous_source_deploy(
     make_source_tree(source)
     mount = tmp_path / "mount"
     mount.mkdir()
-    (mount / "effects").mkdir()
-    orphaned_py = mount / "effects" / "render.py"
+    (mount / "app").mkdir()
+    orphaned_py = mount / "app" / "render.py"
     orphaned_py.write_bytes(b"OLD_PY")
 
     plan_and_execute(None, mount, source_root=source)

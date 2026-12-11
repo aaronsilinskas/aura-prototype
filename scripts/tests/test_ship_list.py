@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from scripts.ship_list import ShipEntry, governed_mount_files, ship_list
+from scripts.ship_list import NATIVE_PATHS, ShipEntry, governed_mount_files, ship_list
 
 
 def write(root: Path, *rel_paths: str) -> None:
@@ -159,3 +159,28 @@ def test_list_governs_every_mpy_on_the_mount_for_a_source_deploy(tmp_path: Path)
         Path("app/simulation/harness.mpy"),
         Path("effects/tests/old_test.mpy"),
     ]
+
+
+def test_module_under_a_native_path_ships_as_native_code_for_the_rp2350(tmp_path: Path) -> None:
+    write(tmp_path, "effects/layers/sparkle_layer.py")
+
+    assert ship_list(tmp_path).modules == [
+        ShipEntry(
+            Path("effects/layers/sparkle_layer.py"),
+            Path("effects/layers/sparkle_layer.armv7emsp.mpy"),
+            compiled=True,
+            arch="armv7emsp",
+        )
+    ]
+
+
+def test_native_entry_lands_as_py_when_deployed_as_source(tmp_path: Path) -> None:
+    write(tmp_path, "effects/layers/sparkle_layer.py")
+
+    (entry,) = ship_list(tmp_path).modules
+
+    assert entry.source_device == Path("effects/layers/sparkle_layer.py")
+
+
+def test_no_native_path_reaches_the_pack_items_the_stem_scanning_loader_imports() -> None:
+    assert not any(path.is_relative_to("packs") for path in NATIVE_PATHS)

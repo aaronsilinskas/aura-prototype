@@ -47,6 +47,63 @@ Reopen this if the device comes to hold a large read-only table loaded from a fi
 
 Each measured build adds a section, newest first, headed with the board, firmware version, commit and build mode.
 
+## Pimoroni Pico Plus 2 (RP2350B), CircuitPython 11.0.0, 2f7fb2ab, native .mpy for effects, internal SRAM
+
+Measured 2026-12-11 on the same board, `aura-device.json` and libraries as the internal-SRAM section below. The one change: every module under `effects/` and `engine/effects/` ships as `foo.armv7emsp.mpy`, which `mpy-cross -march=armv7emsp -X emit=native` compiles (`NATIVE_PATHS` in `scripts/ship_list.py`). Every other module stays bytecode. Verdict: keep it.
+
+CircuitPython 11.0.0 imports `foo.armv7emsp.mpy` before `foo.mpy`. Bytecode in a CIRCUITPY `.mpy` runs in place from flash, but native code is copied onto the heap: `load_raw_code` in `py/persistentcode.c` allocates it with `MP_PLAT_ALLOC_EXEC`, which the RP2350 port leaves as a plain heap allocation. Inside `internal_memory`, that heap is SRAM. The native files total 72 KB, against 23 KB of bytecode for the same modules.
+
+`fire` gains most, 43-197%, and more as the strip grows. It is now faster than on 10.3.2 at every count it ran then. `dark` gains 8-31%. `lightning` and `time` gain 10-20% from 120 pixels up, and at 24 and 60 pixels they are within the spread of the bytecode build or a few percent ahead. There the rules and outputs, still bytecode, take most of a tick. No boot raised `MemoryError`. Every effect now holds `MIN_FPS` at 1000 pixels, so the max rises from 250 to 1000.
+
+Before the sweep, a two-boot check at 60 and 250 pixels compared these builds of the same code:
+
+| Native modules | fire 60 / 250 | dark 60 / 250 | lightning 60 / 250 | time 60 / 250 |
+|---|---:|---:|---:|---:|
+| None (bytecode, the control) | 9.4 / 2.8 | 22.1 / 8.0 | 16.2 / 6.2 | 17.1 / 6.7 |
+| `effects/layers`, `effects/palette.py` | 11.7 / 4.0 | 25.7 / 9.8 | 16.9 / 6.5 | 18.6 / 7.7 |
+| The same, plus `engine/effects` | 12.6 / 4.3 | 26.5 / 10.2 | 17.1 / 6.7 | 18.8 / 7.7 |
+| `effects`, `engine/effects` (this build) | 18.0 / 8.6 | 27.0 / 10.6 | 18.0 / 7.2 | 19.7 / 8.3 |
+| Every module but `packs/` that compiles native | 19.3 / 10.4 | 23.0 / 10.2 | 15.2 / 7.0 | 15.8 / 7.5 |
+| Every module that compiles native | did not boot | | | |
+
+The control's 60-pixel rates for `lightning` and `time` ran 3-4% below the internal-SRAM sweep's, as that section's own two-boot check did, so compare the rows with each other, not with the sweeps.
+
+The modules outside `effects/layers` matter to `fire`: native `effects/value.py`, `effects/level.py` and the rest of `effects/` doubled its rate at 250 pixels. Going further, to every module but the packs, helped `fire` a little more but slowed the other three effects by 15-20% at 60 pixels. That build's native code totals 352 KB, though a boot imports only part of it, and it raised no `MemoryError`.
+
+Compiling every module doesn't work:
+
+- **The all-native build doesn't boot.** The pack loader finds items by file stem, so it read `packs/scenes/benchmark/rules/__init__.armv7emsp.mpy` as a module named `__init__.armv7emsp`, and the import failed.
+- **Ten modules can't be compiled native at all.** mpy-cross stops on `raise ... from ...` with `NotImplementedError: native raise`.
+
+| Effect | Pixels | Mean FPS | Spread (min-max) | Change from internal SRAM | Change from 10.3.2 |
+|---|---:|---:|---:|---:|---:|
+| fire | 24 | 20.8 | 20.3-21.7 | +43% | +7% |
+| fire | 60 | 18.0 | 17.4-18.4 | +96% | +62% |
+| fire | 120 | 12.8 | 12.7-13.0 | +146% | +110% |
+| fire | 250 | 8.6 | 8.5-8.8 | +197% | +48% |
+| fire | 500 | 5.3 | 5.2-5.4 | new | +6% |
+| fire | 1000 | 3.0 | 3.0-3.1 | new | new |
+| dark | 24 | 36.4 | 36.1-37.0 | +8% | +97% |
+| dark | 60 | 26.1 | 25.5-26.5 | +15% | +75% |
+| dark | 120 | 18.0 | 17.7-18.2 | +28% | +54% |
+| dark | 250 | 10.6 | 10.4-10.8 | +31% | +32% |
+| dark | 500 | 6.2 | 6.1-6.2 | new | +22% |
+| dark | 1000 | 3.3 | 3.2-3.4 | new | new |
+| lightning | 24 | 23.8 | 23.5-24.4 | -1% | +37% |
+| lightning | 60 | 17.3 | 17.1-17.4 | +3% | +26% |
+| lightning | 120 | 11.9 | 11.9-12.0 | +10% | +13% |
+| lightning | 250 | 7.2 | 7.1-7.3 | +14% | +6% |
+| lightning | 500 | 4.0 | 4.0-4.1 | new | -2% |
+| lightning | 1000 | 2.3 | 2.2-2.4 | new | new |
+| time | 24 | 24.8 | 24.4-25.6 | -1% | +38% |
+| time | 60 | 18.8 | 18.6-18.9 | +6% | +29% |
+| time | 120 | 13.4 | 13.3-13.5 | +15% | +17% |
+| time | 250 | 8.3 | 8.2-8.4 | +20% | +6% |
+| time | 500 | 4.8 | 4.8-4.8 | new | -2% |
+| time | 1000 | 2.7 | 2.6-2.8 | new | new |
+
+Max: 1000 px, up from 250 px, and from 500 px on 10.3.2.
+
 ## Pimoroni Pico Plus 2 (RP2350B), CircuitPython 11.0.0, 1e37be15, compiled .mpy, internal SRAM
 
 Measured 2026-12-11 on the same board, `aura-device.json` and libraries as the 11.0.0 section below. The one change: `app/run_scene.py` imports the app, builds the hardware and runs the scene inside `microcontroller.internal_memory`, so the heap the device uses sits in internal SRAM rather than PSRAM. Verdict: keep it.

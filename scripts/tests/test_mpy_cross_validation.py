@@ -175,3 +175,21 @@ def test_expected_circuitpython_major_matches_stubs_pin() -> None:
     pin = re.search(r'"circuitpython-stubs==(\d+)\.', pyproject)
     assert pin is not None
     assert int(pin.group(1)) == EXPECTED_CIRCUITPYTHON_MAJOR
+
+
+def test_mpy_cross_compiles_bytecode_without_an_architecture(tmp_path: Path) -> None:
+    with patch("subprocess.run") as mock_run:
+        MpyCross().compile(tmp_path / "timer.py", tmp_path / "timer.mpy", None)
+
+    args = mock_run.call_args.args[0]
+    assert not any(arg.startswith("-march") for arg in args)
+    assert "emit=native" not in args
+
+
+def test_mpy_cross_compiles_native_code_for_an_architecture(tmp_path: Path) -> None:
+    with patch("subprocess.run") as mock_run:
+        MpyCross().compile(tmp_path / "pulse.py", tmp_path / "pulse.armv7emsp.mpy", "armv7emsp")
+
+    args = mock_run.call_args.args[0]
+    assert "-march=armv7emsp" in args
+    assert args[args.index("-X") + 1] == "emit=native"
