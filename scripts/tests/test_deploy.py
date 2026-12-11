@@ -332,9 +332,10 @@ _BASE_TIME = 1_000_000.0
 
 # FakeToolchain writes "FAKE_MPY:<name>", so this is the staged render.mpy's content.
 _STAGED_RENDER = "FAKE_MPY:render.py"
+_SAME_SIZE_BOARD_COPY = "B" * len(_STAGED_RENDER)
 
 
-def board_render_mpy(source: Path, mount: Path, content: str, offset: float) -> Path:
+def put_render_mpy_on_board(source: Path, mount: Path, content: str, offset: float) -> Path:
     """Put *content* on the board as render.mpy, *offset* seconds from its source's mtime.
 
     The skip is compared against the staged .mpy, which keeps its source .py's mtime.
@@ -356,12 +357,11 @@ def test_board_copy_with_same_size_and_mtime_within_2_s_is_skipped(
     make_source_tree(source)
     mount = tmp_path / "mount"
     mount.mkdir()
-    board_copy = "B" * len(_STAGED_RENDER)
-    dest = board_render_mpy(source, mount, board_copy, offset)
+    dest = put_render_mpy_on_board(source, mount, _SAME_SIZE_BOARD_COPY, offset)
 
     plan_and_execute(None, mount, source_root=source)
 
-    assert dest.read_text() == board_copy
+    assert dest.read_text() == _SAME_SIZE_BOARD_COPY
 
 
 @pytest.mark.parametrize("offset", [-3, 3, 100])
@@ -373,15 +373,15 @@ def test_board_copy_with_same_size_and_mtime_outside_2_s_is_overwritten(
     make_source_tree(source)
     mount = tmp_path / "mount"
     mount.mkdir()
-    dest = board_render_mpy(source, mount, "B" * len(_STAGED_RENDER), offset)
+    dest = put_render_mpy_on_board(source, mount, _SAME_SIZE_BOARD_COPY, offset)
 
     plan_and_execute(None, mount, source_root=source)
 
     assert dest.read_text() == _STAGED_RENDER
 
 
-@pytest.mark.parametrize("offset", [0, 1, 100])
-def test_board_copy_with_different_size_is_overwritten_even_when_newer(
+@pytest.mark.parametrize("offset", [-100, 0, 1, 100])
+def test_board_copy_with_different_size_is_overwritten_whatever_its_mtime(
     tmp_path: Path, offset: float
 ) -> None:
     source = tmp_path / "source"
@@ -389,22 +389,25 @@ def test_board_copy_with_different_size_is_overwritten_even_when_newer(
     make_source_tree(source)
     mount = tmp_path / "mount"
     mount.mkdir()
-    dest = board_render_mpy(source, mount, "DEVICE_MPY", offset)
+    dest = put_render_mpy_on_board(source, mount, "DEVICE_MPY", offset)
 
     plan_and_execute(None, mount, source_root=source)
 
     assert dest.read_text() == _STAGED_RENDER
 
 
-class SourceEchoToolchain(FakeToolchain):
+class SourceEchoToolchain(Toolchain):
     """Compiles each module to its source text, so two builds' outputs differ."""
+
+    def check_version(self, mount: Path | None) -> None:
+        pass
 
     def compile(self, src: Path, dest: Path, arch: str | None) -> None:
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(src.read_text())
 
 
-def test_redeploying_an_older_build_over_a_newer_one_restores_its_outputs(
+def test_redeploying_an_older_build_over_a_newer_one_restores_its_changed_module(
     tmp_path: Path,
 ) -> None:
     build_a = tmp_path / "build_a"
@@ -422,8 +425,10 @@ def test_redeploying_an_older_build_over_a_newer_one_restores_its_outputs(
     mount.mkdir()
     dest = mount / "app" / "render.mpy"
 
-    for root in (build_a, build_b, build_a):
+    for root in (build_a, build_b):
         plan_and_execute(None, mount, source_root=root, toolchain=SourceEchoToolchain())
+
+    plan_and_execute(None, mount, source_root=build_a, toolchain=SourceEchoToolchain())
 
     assert dest.read_text() == "# render A"
 

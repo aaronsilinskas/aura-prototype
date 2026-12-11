@@ -59,7 +59,7 @@ _FAT_MTIME_ALLOWANCE_S: Final = 2
 
 
 def _should_skip(src: Path, dest: Path) -> bool:
-    """Return True if *dest* already holds *src*: the same size, mtimes within 2 seconds.
+    """Return True if *dest* matches *src* in size, and in mtime to within the FAT allowance.
 
     The allowance covers FAT32's mtime rounding: ``shutil.copy2`` preserves the
     source mtime, but FAT32 stores it to an even second. Any other difference
