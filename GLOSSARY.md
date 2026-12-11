@@ -482,7 +482,7 @@ The shared signal that keeps a device from decoding its own **self-echo**: trans
 _Avoid_: a second source of truth for "transmitting"
 
 ### Drain-but-discard
-The receiver's gated-receive contract: while the **IR transmit gate** signals emission, every available pulse is still drained from the reader (so `PulseIn` never overflows) but none is decoded, and any in-progress decode is reset.
+The receiver's gated-receive contract: while the **IR transmit gate** signals emission, every available pulse is still drained from the reader (so the reader's buffer never overflows) but none is decoded, and any in-progress decode is reset.
 _Avoid_: leaving pulses in the buffer to overflow (drain even when discarding); decoding during emission "to catch a real shot"
 
 ### Inter-frame gap

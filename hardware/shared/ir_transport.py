@@ -231,12 +231,13 @@ class _InfraredTransmitter:
         if writer.is_busy():
             return True
 
-        self._release_gate_when_idle()
+        if self._gate_armed:  # checked here too: an idle tick skips the call
+            self._release_gate_when_idle()
 
         pending_queue = self._pending_queue
-        if pending_queue:
-            self._start_write(pending_queue.pop(0))
-
+        if not pending_queue:
+            return False
+        self._start_write(pending_queue.pop(0))
         return writer.is_busy()
 
     def _start_write(self, data: bytes) -> None:

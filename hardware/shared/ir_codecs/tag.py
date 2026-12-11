@@ -32,7 +32,7 @@ TAG_ERROR_MARGIN: Final = 500
 TAG_PREAMBLE_ERROR_MARGIN: Final = 1000
 TAG_PREAMBLE: Final = [3000, 6000, 3000]
 
-# Inter-frame idle gap: PulseIn reports the silence between frames as a single
+# Inter-frame idle gap: the pulse reader reports the silence between frames as a single
 # long space pulse. Longest valid in-frame pulse is the preamble space
 # (TAG_PREAMBLE[1] == 6000 µs); anything beyond that plus the error margin
 # can only be the trailing gap, never a legitimate frame pulse.

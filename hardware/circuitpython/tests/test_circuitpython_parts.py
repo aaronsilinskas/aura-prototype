@@ -28,6 +28,7 @@ from engine.effects.output import EffectOutput
 from engine.events import EffectEvent
 from engine.state import EffectReceipt
 from hardware.circuitpython.circuitpython_parts import CircuitPythonParts, SdCardMountError
+from hardware.circuitpython.pio_pulse_reader import pulse_word
 from hardware.shared.device_config import (
     AudioConfig,
     I2CDeviceConfig,
@@ -773,11 +774,15 @@ class _FakePulseIn(list):
 
 @pytest.fixture
 def pulsein(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fake ``pulseio.PulseIn`` on silicon without PIO (``rp2pio`` unimportable)."""
     _FakePulseIn.built = []
     monkeypatch.setattr(sys.modules["pulseio"], "PulseIn", _FakePulseIn, raising=False)
+    monkeypatch.setitem(sys.modules, "rp2pio", None)
 
 
-def test_ir_reader_reads_pulses_received_on_its_pin(pulsein: None) -> None:
+def test_ir_reader_on_silicon_without_pio_reads_pulses_received_on_its_pin(
+    pulsein: None,
+) -> None:
     board = _board("GP7")
 
     reader = CircuitPythonParts(board).ir_reader(PinRef("GP7", "ir.rx"))
@@ -789,7 +794,7 @@ def test_ir_reader_reads_pulses_received_on_its_pin(pulsein: None) -> None:
     assert (pulses.pin, received) == (board.GP7, [9000, 4500, None])
 
 
-def test_ir_reader_listens_for_an_idle_high_receiver_with_a_256_pulse_buffer(
+def test_ir_reader_on_silicon_without_pio_listens_for_an_idle_high_receiver_with_256_pulses(
     pulsein: None,
 ) -> None:
     CircuitPythonParts(_board("GP7")).ir_reader(PinRef("GP7", "ir.rx"))
@@ -828,15 +833,28 @@ class _FakeStateMachine:
     built: ClassVar[list["_FakeStateMachine"]] = []
 
     def __init__(
-        self, program: object, frequency: int, /, *, first_set_pin: object, **_kwargs: object
+        self,
+        program: object,
+        frequency: int,
+        /,
+        *,
+        first_set_pin: object = None,
+        first_in_pin: object = None,
+        jmp_pin: object = None,
+        **_kwargs: object,
     ) -> None:
         self.pin = first_set_pin
+        self.in_pins = (first_in_pin, jmp_pin)
         self.writing = False
         self.written: list[object] = []
+        self.read_loop: array[int] | None = None
         _FakeStateMachine.built.append(self)
 
     def background_write(self, buffer: object) -> None:
         self.written.append(buffer)
+
+    def background_read(self, *, loop: array[int]) -> None:
+        self.read_loop = loop
 
 
 @pytest.fixture
@@ -852,8 +870,27 @@ def pio(monkeypatch: pytest.MonkeyPatch) -> None:
     """Fake ``rp2pio`` and ``adafruit_pioasm``, as on RP2040/RP2350 silicon."""
     _FakeStateMachine.built = []
     _install_library(monkeypatch, "rp2pio", StateMachine=_FakeStateMachine)
-    program = lambda source: SimpleNamespace(assembled=source)  # noqa: E731
+    program = lambda source: SimpleNamespace(assembled=source, pio_kwargs={})  # noqa: E731
     _install_library(monkeypatch, "adafruit_pioasm", Program=program)
+
+
+def test_ir_reader_on_pio_silicon_times_pulses_in_a_state_machine_on_its_pin(pio: None) -> None:
+    board = _board("GP7")
+
+    CircuitPythonParts(board).ir_reader(PinRef("GP7", "ir.rx"))
+
+    assert [sm.in_pins for sm in _FakeStateMachine.built] == [(board.GP7, board.GP7)]
+
+
+def test_ir_reader_on_pio_silicon_reads_the_pulses_its_state_machine_timed(pio: None) -> None:
+    reader = CircuitPythonParts(_board("GP7")).ir_reader(PinRef("GP7", "ir.rx"))
+    (state_machine,) = _FakeStateMachine.built
+    assert state_machine.read_loop is not None
+    state_machine.read_loop[0] = pulse_word(4000)
+
+    received = [reader.read_pulse() for _ in range(2)]
+
+    assert received == [4000, None]  # the word format is test_pio_pulse_reader's
 
 
 def test_ir_writer_on_silicon_without_pio_reports_the_pulseio_kind(pulseout: None) -> None:

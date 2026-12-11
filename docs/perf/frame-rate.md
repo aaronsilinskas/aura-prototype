@@ -47,6 +47,53 @@ Reopen this if the device comes to hold a large read-only table loaded from a fi
 
 Each measured build adds a section, newest first, headed with the board, firmware version, commit and build mode.
 
+## Pimoroni Pico Plus 2 (RP2350B), CircuitPython 11.0.0, 91422af3, native .mpy for effects, internal SRAM, 30 s settle, PIO IR reader
+
+Measured 2026-12-11 on the same board, `aura-device.json` and libraries as the sections below, with its three IR receivers (`GP9`, `GP10`, `GP28`) and three emitters. Two changes, both in the IR receive path (#1539). On RP2040/RP2350, `PioPulseReader` times each IR pulse in a PIO state machine and DMA writes one word per edge into a ring, in place of `pulseio.PulseIn`. An idle transmitter's per-tick poll makes one busy check instead of three calls. Verdict: keep both.
+
+Every column ran with the 30 s settle, at 24, 60 and 250 pixels, 2 boots each. The control is `main` before this change (43318a26), which also has native `effects/` and the `FlameLayer` change, so compare with its columns here, not with the section below. "IR off" sets `ir.enabled` to `false`.
+
+**Where IR's time went.** A throwaway on-device microbenchmark (in this change's history) timed each part:
+
+- **Reading pulses: most of it, and in the firmware.** On the RP2350, `PulseIn` samples its pin at 1 MHz and interrupts the CPU every 32 samples to count run lengths in C (`ports/raspberrypi/common-hal/pulseio/PulseIn.c`), whether or not anything is sent. A fixed empty loop took 1.818 µs a pass with no reader open, 1.898 with one `PulseIn`, 1.990 with two and 2.095 with three: each receiver takes about 5% of the CPU, 15% for the board's three. With three `PioPulseReader`s open it took 1.816-1.819 µs, the same as none.
+- **The Python per tick: about 1.5% of a 30 ms tick before this change, 0.7% after.** Microseconds per call, best of 5 rounds, with no pulses waiting. The `PulseIn` columns also pay the 15%. The PIO column is faster than that explains even on parts the reader doesn't touch, such as the transmitter poll, so read the columns as one run each, not as exact costs.
+
+| Part of the IR tick | `PulseIn`, before | `PulseIn`, idle poll trimmed | PIO reader, idle poll trimmed |
+|---|---:|---:|---:|
+| `InfraredTransceiver.update` (3 transmitter polls, then receive) | 482 | 319 | 206 |
+| One transmitter poll (`busy`) | 88 | 58 | 38 |
+| **IR multi-receiver** `receive` (3 readers, nothing waiting) | 144 | 135 | 100 |
+| One `read_pulse`, nothing waiting | 23 | 23 | 19 |
+| **IR transmit gate** `should_discard` | 20 | 19 | 13 |
+| **Drain-but-discard**, nothing waiting | 493 | 484 | 382 |
+| `update` drain-discarding one 67-pulse frame | 1282 | 1160 | 885 |
+| **IR receive-path telemetry** `telemetry_line`, unchanged | 1084 | 1119 | 900 |
+
+- Drain-but-discard runs only while the device transmits, and the telemetry line once a second, so neither is a per-frame cost.
+- **Decoding is costly but rare.** One 67-pulse Aura frame reaching all three readers' decoders in one `receive` takes 25.9 ms, about 130 µs a pulse per reader. It is paid only on the tick a shot arrives, so it stays.
+- No reader caught any pulse in 5 s with nothing sending, and none caught the board's own line emitter, so these figures carry no noise or self-echo.
+
+A demodulated Aura frame played into a `PioPulseReader` by a second state machine came back with every duration 1-3 µs long, about what the generating state machine's own instructions add, against the decoder's 250 µs tolerance, and decoded to its payload. The **Tag protocol** and every decoder are unchanged.
+
+**This sweep.** The PIO reader recovers 77-100% of IR's cost for `fire`, `dark` and `time`, and every effect gains 17-33% over the control. `lightning` gains as much, but stays well below IR off: 26-55% recovered. Its gap isn't in the receive path. With the receivers removed and the emitters kept, `lightning` ran at 22.4 FPS at 60 pixels. With the emitters removed and the receivers kept, it ran at 21.6, and with audio off and IR on at 22.2, against 28.9 with IR off. So any `ir` section costs `lightning` about 11 ms a frame at 60 pixels, while the other effects lose under 2% with the receivers gone. Why is still open (#1541).
+
+| Effect | Pixels | IR off | IR on, `PulseIn` (control) | IR on, PIO reader (this build) | Spread (min-max) | Change from control | Share of IR's cost recovered |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| fire | 24 | 48.7 | 39.2 | 46.5 | 46.5-46.5 | +19% | 77% |
+| fire | 60 | 37.0 | 29.8 | 36.5 | 36.5-36.5 | +22% | 93% |
+| fire | 250 | 17.5 | 13.4 | 17.2 | 17.2-17.3 | +28% | 93% |
+| dark | 24 | 44.1 | 36.5 | 42.8 | 42.8-42.9 | +17% | 83% |
+| dark | 60 | 33.1 | 26.7 | 32.5 | 32.4-32.5 | +22% | 91% |
+| dark | 250 | 13.9 | 10.8 | 13.8 | 13.5-14.0 | +28% | 97% |
+| lightning | 24 | 41.2 | 24.1 | 28.5 | 28.5-28.5 | +18% | 26% |
+| lightning | 60 | 28.9 | 17.9 | 21.8 | 21.7-21.8 | +22% | 35% |
+| lightning | 250 | 11.4 | 7.6 | 9.7 | 9.7-9.7 | +28% | 55% |
+| time | 24 | 31.0 | 24.9 | 29.9 | 29.8-30.0 | +20% | 82% |
+| time | 60 | 24.4 | 19.3 | 23.8 | 23.8-23.8 | +23% | 88% |
+| time | 250 | 11.6 | 8.7 | 11.6 | 11.6-11.6 | +33% | 100% |
+
+Only 24, 60 and 250 pixels were run, so the max isn't remeasured.
+
 ## Pimoroni Pico Plus 2 (RP2350B), CircuitPython 11.0.0, 6962a6fa, compiled .mpy, internal SRAM, 30 s settle
 
 Measured 2026-12-11 on the same board, `aura-device.json` and libraries as the internal-SRAM section below, with bytecode only: this build predates native `effects/`, the section below. It has two changes. The benchmark now waits `SETTLE_SECONDS` (30 s) after boot before its first effect. `FlameLayer` asks a `bytearray` flag rather than its spark set whether a cell holds a spark, and `sample` inlines its `lerp`. Verdict: keep both.
