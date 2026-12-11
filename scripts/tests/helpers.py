@@ -30,4 +30,4 @@ class FakeToolchain(Toolchain):
     def check_version(self, mount: Path | None) -> None:
         self.checked_mounts.append(mount)
         if self._version_mismatch:
-            raise VersionError("mpy-cross major version 9 does not match CircuitPython 10.x")
+            raise VersionError("mpy-cross major version 10 does not match CircuitPython 11.x")

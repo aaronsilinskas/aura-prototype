@@ -5,7 +5,7 @@ one opaque byte. This is a different axis from the wire-frame codec in
 :mod:`hardware.shared.ir_codecs.tag` (byte ↔ ``TagData`` here, byte ↔ pulses
 there); this module is private to the tag scene and imports no hardware code.
 
-No ``pulseio`` import — safe on CPython, CircuitPython 10.x, and MicroPython.
+No ``pulseio`` import — safe on CPython, CircuitPython 11.x, and MicroPython.
 """
 
 

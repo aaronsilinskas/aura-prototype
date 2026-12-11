@@ -15,7 +15,7 @@ dev = [
     "adafruit-board-toolkit>=1.1.2",
     # Pinned to the device firmware: CIRCUITPYTHON_VERSION in scripts/setup_mpy_cross.sh.
     # Bump both together.
-    "circuitpython-stubs==10.3.1",
+    "circuitpython-stubs==11.0.0",
     "import-linter>=2.3",
     "mypy==2.4.1",
     # mpy-cross is NOT on PyPI for CircuitPython — the PyPI package is MicroPython's.

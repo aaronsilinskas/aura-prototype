@@ -88,7 +88,7 @@ device's config file declares, and leaves out the rest:
 
 | Part | What the code supports |
 |------|------------------------|
-| Microcontroller | RP2350 with PSRAM, running CircuitPython 10. Pimoroni's Pico 2 boards with PSRAM work well, for example the [Pico Plus 2](https://shop.pimoroni.com/products/pimoroni-pico-plus-2) or [Pico LiPo 2](https://shop.pimoroni.com/products/pimoroni-pico-lipo-2). A standard Raspberry Pi Pico 2 has no PSRAM and will not work |
+| Microcontroller | RP2350 with PSRAM, running CircuitPython 11. Pimoroni's Pico 2 boards with PSRAM work well, for example the [Pico Plus 2](https://shop.pimoroni.com/products/pimoroni-pico-plus-2) or [Pico LiPo 2](https://shop.pimoroni.com/products/pimoroni-pico-lipo-2). A standard Raspberry Pi Pico 2 has no PSRAM and will not work |
 | Lights | IS31FL3741 13×9 RGB LED matrix, NeoPixel strips |
 | Sound | I2S audio output |
 | Vibration | DRV2605L haptic driver |
@@ -127,7 +127,7 @@ required; there are no built-in defaults.
 
 To put the code on a board:
 
-1. Install CircuitPython 10 on the board, and copy the Adafruit libraries for the
+1. Install CircuitPython 11 on the board, and copy the Adafruit libraries for the
    parts you declared into `CIRCUITPY/lib/`.
 2. Download the matching `mpy-cross` compiler: `scripts/setup_mpy_cross.sh`
 3. Copy both JSON files to the `CIRCUITPY` drive.
