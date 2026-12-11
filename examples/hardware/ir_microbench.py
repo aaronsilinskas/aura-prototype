@@ -141,8 +141,11 @@ def _bench_steal(rx: list[object], writer: PioPulseWriter) -> None:
 
 
 def _bench_parts(rx: list[object], emitter_pins: dict[str, object]) -> None:
+    machines: list = []
+
     def make_writer(_emitter: str, pin: object) -> tuple[PioPulseWriter, str]:
-        return PioPulseWriter(make_state_machine(pin)), "pio"
+        machines.append(make_state_machine(pin))
+        return PioPulseWriter(machines[-1]), "pio"
 
     for kind, open_reader in _OPENERS:
         opened = [open_reader(pin) for pin in rx]
@@ -209,6 +212,8 @@ def _bench_parts(rx: list[object], emitter_pins: dict[str, object]) -> None:
         )
         for _, close in opened:
             close()
+        while machines:
+            machines.pop().deinit()
 
 
 class _ListReader(PulseReader):
@@ -245,12 +250,73 @@ def _bench_decode() -> None:
     )
 
 
+_WAVE_SOURCE = """
+.program wave
+    pull block
+    out x, 16
+    set pins, 0
+low:
+    jmp x-- low
+    pull block
+    out x, 16
+    set pins, 1
+high:
+    jmp x-- high
+"""
+
+
+def _bench_wave(pin: object) -> None:
+    """Play an encoded frame as a demodulated waveform on *pin* and read it with a PIO reader."""
+    from array import array
+
+    import adafruit_pioasm
+    import rp2pio
+
+    from hardware.circuitpython import pio_pulse_reader
+
+    wave = rp2pio.StateMachine(
+        adafruit_pioasm.Program(_WAVE_SOURCE).assembled,
+        1_000_000,
+        first_set_pin=pin,
+        initial_set_pin_state=1,
+        initial_set_pin_direction=1,
+        exclusive_pin_use=False,
+    )
+    program = adafruit_pioasm.Program(pio_pulse_reader._PIO_SOURCE)
+    sm = rp2pio.StateMachine(
+        program.assembled,
+        pio_pulse_reader._SM_HZ,
+        first_in_pin=pin,
+        jmp_pin=pin,
+        in_shift_right=False,
+        exclusive_pin_use=False,
+        **program.pio_kwargs,
+    )
+    reader = PioPulseReader(sm)
+    frame = list(AuraInfraredEncoder().encode(_PAYLOAD))
+    sent = frame + [20000]
+    wave.write(array("H", sent))
+    time.sleep(0.3)
+    got = _drain(reader)
+    errors = [got[i] - frame[i] for i in range(min(len(got), len(frame)))]
+    _report("wave.pio", "sent=" + str(len(frame)), "got=" + str(len(got)), got[:6])
+    _report(
+        "wave.pio.error_us",
+        "min=" + str(min(errors) if errors else None),
+        "max=" + str(max(errors) if errors else None),
+        "decoded=" + str(_decode(got)),
+    )
+    sm.deinit()
+    wave.deinit()
+
+
 def _main() -> None:
     print("MB start")
     rx, emitter_pins = _pins()
     line_sm = make_state_machine(emitter_pins["line"])
     _bench_steal(rx, PioPulseWriter(line_sm))
     line_sm.deinit()
+    _bench_wave(emitter_pins["cone"])
     _bench_parts(rx, emitter_pins)
     _bench_decode()
     print("MB end")

@@ -49,7 +49,7 @@ class InfraredTransceiver(PolledPart):
             paired with the writer kind.
     """
 
-    __slots__ = ("_codec", "_receiver", "_transmitters", "_writer_kind", "received")
+    __slots__ = ("_codec", "_polled", "_receiver", "_transmitters", "_writer_kind", "received")
 
     def __init__(
         self,
@@ -68,6 +68,7 @@ class InfraredTransceiver(PolledPart):
             writer, writer_kind = writer_factory(emitter, emitter_pins[emitter])
             transmitters[emitter] = _InfraredTransmitter(writer, encoder, gate)
         self._transmitters = transmitters
+        self._polled = tuple(transmitters.values())
         self._writer_kind = writer_kind
         self._codec: tuple[type[InfraredEncoder], Callable[[], InfraredDecoder]] = (
             AuraInfraredEncoder,
@@ -140,7 +141,7 @@ class InfraredTransceiver(PolledPart):
         nothing decoded or no receiver is wired — never left stale from a
         previous tick.
         """
-        for tx in self._transmitters.values():
+        for tx in self._polled:
             tx.poll()
 
         receiver = self._receiver
