@@ -18,15 +18,17 @@ A full sweep takes about half an hour. Each table gives the mean frame rate acro
 
 ## Read-only data and `storage.map_file`: not adopted
 
-Evaluated 2026-12-11 for CircuitPython 11.0.0 (#1528). `storage.map_file` hands back read-only `memoryview`s over a CIRCUITPY file's flash runs. The device reads no data that mapping would keep off the heap, so nothing uses it. The verdict needed no board run: no candidate saves more than about 1 KB of the 146 KB the heap holds after the benchmark boot, and none sits on a path the benchmark's frames take.
+Evaluated 2026-12-11 for CircuitPython 11.0.0 (#1528). `storage.map_file` hands back read-only `memoryview`s over the runs of a file on flash, the board's own CIRCUITPY drive. The device reads no data that mapping would keep off the heap, so nothing uses it. The verdict needed no board run: no candidate saves more than an estimated 1-2 KB of heap, against the 146 KB the internal-SRAM section below reports after the benchmark boot, and none sits on a path the benchmark's frames take.
 
 | Read-only data | Where | Size | Heap it costs now | What mapping would save |
 |---|---|---:|---|---|
-| Pack manifests and `scene.json` | CIRCUITPY `packs/`, read once at boot | 7.3 KB in 13 files, the largest 2.3 KB | Only the parsed records; `json.load` reads a native stream one byte at a time, so the file's text never sits on the heap | Nothing: the parsed records stay on the heap either way |
-| `aura-device.json`, `aura-boot.json` | CIRCUITPY root, read once at boot | 1.7 KB and 39 B | As above | Nothing, and a mapped file can't be rewritten from the device until the next reload |
-| WAV clips | CIRCUITPY `packs/` | 559 KB in 18 clips, 16-bit mono at 11025 Hz | Two 256-byte buffers and an open file per playing voice, about 1 KB at the board's 2 voices | At most that 1 KB, by playing a `RawSample` over the mapped clip; see below |
-| `.mpy` modules | CIRCUITPY | | 11.0.0 already loads a CIRCUITPY `.mpy` through its flash runs, so the bytecode can stay in flash | Nothing more to gain |
+| Pack manifests and `scene.json` | Flash `packs/`, read once at boot | 7.3 KB in 13 files, the largest 2.3 KB | Only the parsed records; `json.load` reads a native stream one byte at a time, so the file's text never sits on the heap | Nothing: the parsed records stay on the heap either way |
+| `aura-device.json`, `aura-boot.json` | Flash root, read once at boot | 1.7 KB and 39 B | As above | Nothing, and a mapped file can't be rewritten from the device until the next reload |
+| WAV clips | Flash `packs/` | 559 KB in 18 clips, 16-bit mono at 11025 Hz | Per playing voice, two 256-byte buffers and an open file: 1 KB of buffers at the board's 2 voices, plus the file objects (estimated from the `audiocore` docs, not measured) | At most those 1-2 KB, by playing a `RawSample` over the mapped clip; see below |
+| `.mpy` modules | Flash | | 11.0.0 already loads a `.mpy` on flash through its flash runs, so the bytecode can stay in flash | Nothing more to gain |
 | Palette LUTs | Built in code | | Not read from any file | Not applicable |
+
+The `json.load` and `.mpy` rows come from the 11.0.0 source (`extmod/modjson.c`, `py/persistentcode.c`), not from a board run.
 
 Swapping `audiocore.WaveFile` for a `RawSample` over a mapped clip saves too little to pay for what it costs:
 
