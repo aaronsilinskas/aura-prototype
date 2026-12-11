@@ -24,7 +24,7 @@ Each measured build adds a section, newest first, headed with the board, firmwar
 
 Measured 2026-12-11 on the same board and `aura-device.json` as the 10.3.2 baseline below. The `.mpy` files were built with `mpy-cross` 11.0.0. The board's `lib/` libraries are the ones installed under 10.x; `circup` found none to update.
 
-Every effect is slower than on 10.3.2, and more so as the pixel count grows. `fire` runs at about half its 10.3.2 rate, and is no longer bimodal: its boots agree to within 0.7 FPS. 11.0.0 allocates from PSRAM before internal SRAM on this board, where 10.3.x did the reverse; that is untested as the cause.
+Every effect is slower than on 10.3.2. `dark`, `lightning` and `time` lose 6-11% at 24 pixels and 29-40% at 250. `fire` loses 26-60%, measured against its bimodal 10.3.2 means, and is no longer bimodal itself: its boots agree to within 0.7 FPS. 11.0.0 allocates from PSRAM before internal SRAM on this board, where 10.3.x did the reverse; that is untested as the cause.
 
 | Effect | Pixels | Mean FPS | Spread (min-max) | Change from 10.3.2 |
 |---|---:|---:|---:|---:|
