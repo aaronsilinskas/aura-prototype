@@ -188,7 +188,7 @@ A map of where the major types live. Authoritative term meanings are in [`GLOSSA
 | `PolledSensor` | `hardware/shared/polled_sensor.py` | The **PolledSensor** |
 | `HardwareNetworkControls` | `hardware/shared/network_controls.py` | Concrete, send-only `NetworkControls` adapter |
 | `InfraredTransceiver` | `hardware/shared/ir_transceiver.py` | Board-free owner of a device's whole IR subsystem (transmitters, receiver, **IR transmit gate**), exposed as `DeviceHardware.ir` |
-| `PulseReader` / `PulseWriter` | `hardware/shared/ir_transport.py` | Ports the **IR transport** reads and writes pulses through; live adapters in `hardware/circuitpython/infrared_io.py` |
+| `PulseReader` / `PulseWriter` | `hardware/shared/ir_transport.py` | Ports the **IR transport** reads and writes pulses through; live adapters in `hardware/circuitpython/`: PIO state machines on RP2040/RP2350 (`pio_pulse_reader.py`, `pio_pulse_writer.py`), `pulseio` elsewhere (`infrared_io.py`) |
 | `IrTelemetrySnapshot` | `hardware/shared/ir_telemetry.py` | One reading of the **IR receive-path telemetry** |
 | `RadioTransport` | `hardware/shared/radio_transport.py` | Board-free half-duplex **Radio** port, one for both directions; live adapter `Rfm69RadioTransport` |
 | `Rfm69RadioTransport` | `hardware/circuitpython/rfm69_radio_transport.py` | Live `RadioTransport` over the RFM69 driver |

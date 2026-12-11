@@ -43,7 +43,7 @@ if TYPE_CHECKING:
         RadioConfig,
         SDCardConfig,
     )
-    from hardware.shared.ir_transport import PulseWriter
+    from hardware.shared.ir_transport import PulseReader, PulseWriter
 
     Driver = TypeVar("Driver")
 
@@ -192,6 +192,35 @@ def _setup_drv2605(i2c: busio.I2C, address: int | None = None) -> DRV2605:
     return _construct_with_optional_address(adafruit_drv2605.DRV2605, i2c, address)
 
 
+def _has_pio() -> bool:
+    """Return whether the silicon has PIO state machines (RP2040/RP2350 only)."""
+    try:
+        import rp2pio  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def _make_reader(pin: microcontroller.Pin) -> PulseReader:
+    """Return the IR reader the silicon supports for *pin*.
+
+    On PIO silicon a state machine times the pulses, so an idle receiver
+    costs the CPU nothing; ``pulseio.PulseIn`` there interrupts it every
+    32 µs from the first edge on. Any other board reads through ``PulseIn``.
+    """
+    if not _has_pio():
+        import pulseio
+
+        return PulseInReader(pulseio.PulseIn(pin, maxlen=256, idle_state=True))
+
+    from hardware.circuitpython.pio_pulse_reader import (
+        PioPulseReader,
+        make_reader_state_machine,
+    )
+
+    return PioPulseReader(make_reader_state_machine(pin))
+
+
 def _make_writer(pin: microcontroller.Pin) -> tuple[PulseWriter, str]:
     """Return the IR writer the silicon supports for *pin*, and its kind.
 
@@ -204,9 +233,7 @@ def _make_writer(pin: microcontroller.Pin) -> tuple[PulseWriter, str]:
     than re-derived for the ``ir`` boot line, which could then diverge from
     what was actually built.
     """
-    try:
-        import rp2pio  # noqa: F401  # present only on RP2040/RP2350
-    except ImportError:
+    if not _has_pio():
         import pulseio
 
         pulseout = pulseio.PulseOut(pin, frequency=38000, duty_cycle=0x8000)
@@ -333,10 +360,8 @@ class CircuitPythonParts(DeviceParts):
             i2s_data=self._pin(data),
         )
 
-    def ir_reader(self, pin: PinRef) -> PulseInReader:
-        import pulseio
-
-        return PulseInReader(pulseio.PulseIn(self._pin(pin), maxlen=256, idle_state=True))
+    def ir_reader(self, pin: PinRef) -> PulseReader:
+        return _make_reader(self._pin(pin))
 
     def ir_writer(self, emitter: str, pin: PinRef) -> tuple[PulseWriter, str]:
         return _make_writer(self._pin(pin))
