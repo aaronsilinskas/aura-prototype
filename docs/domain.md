@@ -77,7 +77,8 @@ app/              Composition layer — the one place allowed to import both the
                   runtime machinery and hardware.* together
   scene_composition.py  The **Scene boot**, board-free and CPython-testable; shared by
                         the device and the **Simulated device**
-  run_scene.py          The device-only entry point: bring-up, then the boot's tick in a loop
+  run_scene.py          The device-only entry point: bring-up, then the boot's tick in a loop,
+                        all inside internal SRAM
   simulation/           Test-only **Simulation test harness**; never deployed
 
 examples/         Runnable CircuitPython entry points; deploy-watch's flash targets
@@ -259,6 +260,7 @@ Rules an agent must not break, in every package, `scripts/` included.
 - **Scene transitions reach effects only through `EffectAdmin`** — a `GameRule` never calls one of its steps, and `SceneManager` never routes transition calls through `EffectControls` (`engine/effects/admin.py`, `engine/scene.py`)
 - **Self-echo is gated in hardware** — the **IR transmit gate** suppresses a device's own IR pulses; no scene or rule does (`hardware/shared/ir_transceiver.py`)
 - **Build and deploy follow the Ship list** — neither step excludes or places a file of its own (`scripts/ship_list.py`, `scripts/build.py`, `scripts/deploy.py`)
+- **The device runs in internal SRAM** — `run_scene` imports the app, builds the hardware and runs the boot inside `microcontroller.internal_memory`, so its imports stay inside that block, never at module level (`app/run_scene.py`, `docs/perf/frame-rate.md`)
 - **A Deploy plan is decided once** — carrying it out never re-checks a flag or re-decides what the plan holds (`scripts/deploy.py`)
 
 ---
