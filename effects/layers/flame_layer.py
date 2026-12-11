@@ -1,7 +1,6 @@
 import random
 
 from effects.layers.layer import Layer
-from effects.value import lerp
 
 
 class FlameLayer(Layer):
@@ -14,6 +13,7 @@ class FlameLayer(Layer):
         "_heat_rate",
         "_spark_buffer",
         "_spark_count",
+        "_spark_flags",
         "_sparks_to_remove",
         "_spread_offsets",
         "_spread_weights",
@@ -54,14 +54,18 @@ class FlameLayer(Layer):
             self._spread_weights = []
 
         self._flame_buffer = [0.0] * self._flame_count
+        # The set gives the sparks' order; the flags answer "is this cell a spark?"
+        # far faster than the set does on the device. Both always hold the same cells.
         self._spark_buffer: set[int] = set()
+        self._spark_flags = bytearray(self._flame_count)
         for _ in range(spark_count):
-            self._spark_buffer.add(random.randint(0, self._flame_count - 1))
+            self._add_spark(random.randint(0, self._flame_count - 1))
         self._sparks_to_remove = [0] * spark_count
 
     def update(self, elapsed: float) -> None:
         flame_buffer = self._flame_buffer
         spark_buffer = self._spark_buffer
+        spark_flags = self._spark_flags
         flame_count = self._flame_count
         spread_offsets = self._spread_offsets
         spread_weights = self._spread_weights
@@ -69,7 +73,7 @@ class FlameLayer(Layer):
 
         cool_delta = self._cool_rate * elapsed
         for i in range(flame_count):
-            if i not in spark_buffer:
+            if not spark_flags[i]:
                 v = flame_buffer[i] - cool_delta
                 flame_buffer[i] = v if v > 0.0 else 0.0
 
@@ -89,10 +93,16 @@ class FlameLayer(Layer):
                 remove_count += 1
 
         for i in range(remove_count):
-            spark_buffer.discard(sparks_to_remove[i])
+            spark_index = sparks_to_remove[i]
+            spark_buffer.discard(spark_index)
+            spark_flags[spark_index] = 0
 
         while len(spark_buffer) < self._spark_count:
-            spark_buffer.add(random.randint(0, flame_count - 1))
+            self._add_spark(random.randint(0, flame_count - 1))
+
+    def _add_spark(self, index: int) -> None:
+        self._spark_buffer.add(index)
+        self._spark_flags[index] = 1
 
     def sample(self, position: float, pixel_count: int) -> float:
         """Return interpolated heat at ``position`` in ``[0.0, 1.0]``."""
@@ -100,5 +110,7 @@ class FlameLayer(Layer):
         flame_offset = position * flame_count
         left = int(flame_offset) % flame_count
         right = (left + 1) % flame_count
-        value = lerp(self._flame_buffer[left], self._flame_buffer[right], flame_offset % 1.0)
+        flame_buffer = self._flame_buffer
+        start = flame_buffer[left]
+        value = start + (flame_buffer[right] - start) * (flame_offset % 1.0)
         return value if value <= 1.0 else 1.0
