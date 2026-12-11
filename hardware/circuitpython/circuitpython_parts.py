@@ -206,7 +206,7 @@ def _make_reader(pin: microcontroller.Pin) -> PulseReader:
 
     On PIO silicon a state machine times the pulses, so an idle receiver
     costs the CPU nothing; ``pulseio.PulseIn`` there interrupts it every
-    32 µs from the first edge on. Any other board reads through ``PulseIn``.
+    32 µs, sending or not. Any other board reads through ``PulseIn``.
     """
     if not _has_pio():
         import pulseio

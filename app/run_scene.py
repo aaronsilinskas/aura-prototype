@@ -1,7 +1,7 @@
 """Device-only scene entry point — brings hardware up and runs any standard-IR scene.
 
-It imports ``microcontroller``, and ``build_hardware`` imports board, busio,
-pulseio and digitalio, so this module runs only on the device; the board-free
+It imports ``microcontroller``, and ``build_hardware`` imports board, busio
+and digitalio, so this module runs only on the device; the board-free
 boot lives in ``app.scene_composition``.
 """
 

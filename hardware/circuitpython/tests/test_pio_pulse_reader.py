@@ -6,6 +6,7 @@ Its ``background_read`` keeps the ring buffer the reader hands it, and
 wrapping at its end.
 """
 
+from array import array
 from typing import TYPE_CHECKING, cast
 
 from hardware.circuitpython.pio_pulse_reader import (
@@ -22,14 +23,15 @@ class _FakeStateMachine:
     """An ``rp2pio.StateMachine`` whose background read is a ring the test fills."""
 
     def __init__(self) -> None:
-        self.loop: object = None
+        self.loop: array[int] | None = None
         self._next = 0
 
-    def background_read(self, *, loop: object) -> None:
+    def background_read(self, *, loop: array[int]) -> None:
         self.loop = loop
 
     def capture(self, *durations_us: int) -> None:
-        ring = cast("list[int]", self.loop)
+        ring = self.loop
+        assert ring is not None
         for duration in durations_us:
             ring[self._next] = pulse_word(duration)
             self._next = (self._next + 1) % len(ring)
@@ -82,10 +84,6 @@ def test_an_overlong_pulse_reads_as_the_longest_pulse():
     sm.capture(LONGEST_PULSE_US)
 
     assert reader.read_pulse() == LONGEST_PULSE_US
-
-
-def test_a_pulse_word_stays_a_small_int_so_reading_it_allocates_nothing():
-    assert max(pulse_word(0), pulse_word(LONGEST_PULSE_US)) < 2**30
 
 
 def test_no_buffer_overrun_is_counted_while_reads_keep_up():

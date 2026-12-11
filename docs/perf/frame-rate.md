@@ -56,7 +56,7 @@ Every column ran with the 30 s settle, at 24, 60 and 250 pixels, 2 boots each. T
 **Where IR's time went.** A throwaway on-device microbenchmark (in this change's history) timed each part:
 
 - **Reading pulses: most of it, and in the firmware.** On the RP2350, `PulseIn` samples its pin at 1 MHz and interrupts the CPU every 32 samples to count run lengths in C (`ports/raspberrypi/common-hal/pulseio/PulseIn.c`), whether or not anything is sent. A fixed empty loop took 1.818 µs a pass with no reader open, 1.898 with one `PulseIn`, 1.990 with two and 2.095 with three: each receiver takes about 5% of the CPU, 15% for the board's three. With three `PioPulseReader`s open it took 1.816-1.819 µs, the same as none.
-- **The Python per tick: about 1.5% of a 30 ms tick.** Microseconds per call, best of 5 rounds, with no pulses waiting. The `PulseIn` column also pays the 15%.
+- **The Python per tick: about 1.5% of a 30 ms tick before this change, 0.7% after.** Microseconds per call, best of 5 rounds, with no pulses waiting. The `PulseIn` columns also pay the 15%. The PIO column is faster than that explains even on parts the reader doesn't touch, such as the transmitter poll, so read the columns as one run each, not as exact costs.
 
 | Part of the IR tick | `PulseIn`, before | `PulseIn`, idle poll trimmed | PIO reader, idle poll trimmed |
 |---|---:|---:|---:|
@@ -73,9 +73,9 @@ Every column ran with the 30 s settle, at 24, 60 and 250 pixels, 2 boots each. T
 - **Decoding is costly but rare.** One 67-pulse Aura frame reaching all three readers' decoders in one `receive` takes 25.9 ms, about 130 µs a pulse per reader. It is paid only on the tick a shot arrives, so it stays.
 - No reader caught any pulse in 5 s with nothing sending, and none caught the board's own line emitter, so these figures carry no noise or self-echo.
 
-A demodulated Aura frame played into a `PioPulseReader` by a second state machine came back with every duration 1-3 µs long, against the decoder's 250 µs tolerance, and decoded to its payload. The **Tag protocol** and every decoder are unchanged.
+A demodulated Aura frame played into a `PioPulseReader` by a second state machine came back with every duration 1-3 µs long, about what the generating state machine's own instructions add, against the decoder's 250 µs tolerance, and decoded to its payload. The **Tag protocol** and every decoder are unchanged.
 
-**This sweep.** The PIO reader recovers 77-100% of IR's cost for `fire`, `dark` and `time`, and every effect gains 17-33% over the control. `lightning` gains as much, but stays well below IR off: 26-55% recovered. Its gap isn't in the receive path. With the receivers removed and the emitters kept, `lightning` ran at 22.4 FPS at 60 pixels. With the emitters removed and the receivers kept, it ran at 21.6, and with audio off and IR on at 22.2, against 28.9 with IR off. So any `ir` section costs `lightning` about 10 ms a frame at 60 pixels, while the other effects lose under 2% with the receivers gone. Why is still open (#1541).
+**This sweep.** The PIO reader recovers 77-100% of IR's cost for `fire`, `dark` and `time`, and every effect gains 17-33% over the control. `lightning` gains as much, but stays well below IR off: 26-55% recovered. Its gap isn't in the receive path. With the receivers removed and the emitters kept, `lightning` ran at 22.4 FPS at 60 pixels. With the emitters removed and the receivers kept, it ran at 21.6, and with audio off and IR on at 22.2, against 28.9 with IR off. So any `ir` section costs `lightning` about 11 ms a frame at 60 pixels, while the other effects lose under 2% with the receivers gone. Why is still open (#1541).
 
 | Effect | Pixels | IR off | IR on, `PulseIn` (control) | IR on, PIO reader (this build) | Spread (min-max) | Change from control | Share of IR's cost recovered |
 |---|---:|---:|---:|---:|---:|---:|---:|

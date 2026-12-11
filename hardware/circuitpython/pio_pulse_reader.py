@@ -1,11 +1,11 @@
 """RP2040/RP2350 PIO-backed IR :class:`PulseReader` adapter.
 
 ``pulseio.PulseIn`` on these chips samples its pin once a microsecond and
-interrupts the CPU every 32 samples to count the run lengths in C, from the
-first edge it sees until it is deinitialised, whether or not anything is being
-sent. :class:`PioPulseReader` times each pulse inside the state machine
-instead and hands the CPU one word per edge, which DMA writes into a ring
-buffer, so an idle receiver costs the CPU nothing.
+interrupts the CPU every 32 samples to count the run lengths in C, whether or
+not anything is being sent: about 5% of the CPU per receiver on an RP2350.
+:class:`PioPulseReader` times each pulse inside the state machine instead and
+hands the CPU one word per edge, which DMA writes into a ring buffer, so an
+idle receiver costs the CPU nothing.
 
 Timing model
 ------------
@@ -33,13 +33,12 @@ if TYPE_CHECKING:
 
 __all__ = ["LONGEST_PULSE_US", "PioPulseReader", "make_reader_state_machine", "pulse_word"]
 
-# Two clocks per loop pass make one pass a microsecond.
 _SM_HZ: Final = 2_000_000
 
 LONGEST_PULSE_US: Final = 0xFFFF
 _WORD_MARK: Final = 0x10000
 
-# Pulses the ring holds between two reads, as many as PulseIn's maxlen.
+# Pulses the ring holds between two reads.
 _RING_SIZE: Final = 256
 
 # The receiver idles high, so a mark is the pin low. x counts down from y
@@ -118,13 +117,15 @@ class PioPulseReader(PulseReader):
         ring_size: Pulses the ring holds between two reads.
     """
 
-    __slots__ = ("_next", "_ring", "buffer_full_on_poll")
+    __slots__ = ("_next", "_ring", "_sm", "buffer_full_on_poll")
 
     def __init__(self, state_machine: rp2pio.StateMachine, ring_size: int = _RING_SIZE) -> None:
         # "I" is four bytes on both CPython and CircuitPython; DMA writes whole words.
         self._ring = array("I", bytes(4 * ring_size))
         self._next = 0
         self.buffer_full_on_poll: int = 0
+        # Held so the state machine, and the DMA into the ring, live as long as the reader.
+        self._sm = state_machine
         state_machine.background_read(loop=self._ring)
 
     def read_pulse(self) -> int | None:

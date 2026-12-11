@@ -231,7 +231,7 @@ class _InfraredTransmitter:
         if writer.is_busy():
             return True
 
-        if self._gate_armed:
+        if self._gate_armed:  # checked here too: an idle tick skips the call
             self._release_gate_when_idle()
 
         pending_queue = self._pending_queue
