@@ -55,18 +55,25 @@ class DeployError(Exception):
     """
 
 
-def _should_skip(src: Path, dest: Path) -> bool:
-    """Return True if the destination file is already up to date.
+_FAT_MTIME_ALLOWANCE_S: Final = 2
 
-    A destination is considered fresh when its mtime is within 2 seconds of the
-    source mtime. The 2-second tolerance accounts for FAT32's mtime truncation:
-    ``shutil.copy2`` preserves the source mtime, but FAT32 rounds it down to the
-    nearest even second, so a strict ``>=`` check would always re-copy on the
-    next run.
+
+def _should_skip(src: Path, dest: Path) -> bool:
+    """Return True if *dest* matches *src* in size, and in mtime to within the FAT allowance.
+
+    The allowance covers FAT32's mtime rounding: ``shutil.copy2`` preserves the
+    source mtime, but FAT32 stores it to an even second. Any other difference
+    copies, a newer destination included, so the board always ends up matching
+    the build being deployed.
     """
     if not dest.exists():
         return False
-    return dest.stat().st_mtime >= src.stat().st_mtime - 2
+    src_stat = src.stat()
+    dest_stat = dest.stat()
+    return (
+        dest_stat.st_size == src_stat.st_size
+        and abs(dest_stat.st_mtime - src_stat.st_mtime) <= _FAT_MTIME_ALLOWANCE_S
+    )
 
 
 def _sync_file(
