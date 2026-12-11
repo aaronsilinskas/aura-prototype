@@ -16,8 +16,8 @@ from scripts.build import (
 
 
 def test_parses_major_version_from_standard_boot_out() -> None:
-    boot_out = "Adafruit CircuitPython 10.2.1 on 2025-01-15; Adafruit Feather RP2040"
-    assert parse_circuitpython_major_from_boot_out(boot_out) == 10
+    boot_out = "Adafruit CircuitPython 11.0.0 on 2026-12-08; Adafruit Feather RP2040"
+    assert parse_circuitpython_major_from_boot_out(boot_out) == 11
 
 
 def test_parses_major_version_from_different_major() -> None:
@@ -27,9 +27,9 @@ def test_parses_major_version_from_different_major() -> None:
 
 def test_parses_major_version_when_extra_lines_present() -> None:
     boot_out = (
-        "Adafruit CircuitPython 10.0.0-beta.1 on 2025-03-01; Some Board\nBoard ID: some-board\n"
+        "Adafruit CircuitPython 11.0.0-beta.1 on 2026-03-01; Some Board\nBoard ID: some-board\n"
     )
-    assert parse_circuitpython_major_from_boot_out(boot_out) == 10
+    assert parse_circuitpython_major_from_boot_out(boot_out) == 11
 
 
 def test_raises_version_error_when_boot_out_has_no_circuitpython_line() -> None:
@@ -42,9 +42,9 @@ def test_returns_major_version_from_mpy_cross_output() -> None:
     with patch("subprocess.run") as mock_run:
         mock_run.return_value.returncode = 0
         mock_run.return_value.stdout = (
-            b"CircuitPython 10.2.1 on 2026-05-12; mpy-cross emitting mpy v6.3\n"
+            b"CircuitPython 11.0.0 on 2026-12-08; mpy-cross emitting mpy v6.3\n"
         )
-        assert get_mpy_cross_major("mpy-cross") == 10
+        assert get_mpy_cross_major("mpy-cross") == 11
 
 
 def test_parses_major_version_for_different_release() -> None:
@@ -83,9 +83,9 @@ def test_matching_mpy_cross_and_device_version_does_not_raise(tmp_path: Path) ->
     mount = tmp_path / "mount"
     mount.mkdir()
     (mount / "boot_out.txt").write_text(
-        "Adafruit CircuitPython 10.2.1 on 2025-01-15; Adafruit Feather RP2040"
+        "Adafruit CircuitPython 11.0.0 on 2026-12-08; Adafruit Feather RP2040"
     )
-    with patch("scripts.build.get_mpy_cross_major", return_value=10):
+    with patch("scripts.build.get_mpy_cross_major", return_value=11):
         validate_mpy_cross_version(mount=mount, mpy_cross_bin="mpy-cross")
 
 
@@ -93,10 +93,10 @@ def test_mismatched_major_version_raises_version_error(tmp_path: Path) -> None:
     mount = tmp_path / "mount"
     mount.mkdir()
     (mount / "boot_out.txt").write_text(
-        "Adafruit CircuitPython 10.2.1 on 2025-01-15; Adafruit Feather RP2040"
+        "Adafruit CircuitPython 11.0.0 on 2026-12-08; Adafruit Feather RP2040"
     )
     with (
-        patch("scripts.build.get_mpy_cross_major", return_value=9),
+        patch("scripts.build.get_mpy_cross_major", return_value=10),
         pytest.raises(VersionError, match="mpy-cross"),
     ):
         validate_mpy_cross_version(mount=mount, mpy_cross_bin="mpy-cross")
@@ -106,20 +106,20 @@ def test_version_error_message_includes_both_versions(tmp_path: Path) -> None:
     mount = tmp_path / "mount"
     mount.mkdir()
     (mount / "boot_out.txt").write_text(
-        "Adafruit CircuitPython 10.2.1 on 2025-01-15; Adafruit Feather RP2040"
+        "Adafruit CircuitPython 11.0.0 on 2026-12-08; Adafruit Feather RP2040"
     )
-    with patch("scripts.build.get_mpy_cross_major", return_value=9):
+    with patch("scripts.build.get_mpy_cross_major", return_value=10):
         with pytest.raises(VersionError) as exc_info:
             validate_mpy_cross_version(mount=mount, mpy_cross_bin="mpy-cross")
-        assert "9" in str(exc_info.value)
         assert "10" in str(exc_info.value)
+        assert "11" in str(exc_info.value)
 
 
 def test_missing_boot_out_txt_raises_version_error(tmp_path: Path) -> None:
     mount = tmp_path / "mount"
     mount.mkdir()
     with (
-        patch("scripts.build.get_mpy_cross_major", return_value=10),
+        patch("scripts.build.get_mpy_cross_major", return_value=11),
         pytest.raises(VersionError, match=r"boot_out\.txt"),
     ):
         validate_mpy_cross_version(mount=mount, mpy_cross_bin="mpy-cross")
@@ -151,15 +151,15 @@ def test_mpy_cross_toolchain_rejects_a_mount_running_another_major(tmp_path: Pat
     mount = tmp_path / "mount"
     mount.mkdir()
     (mount / "boot_out.txt").write_text(
-        "Adafruit CircuitPython 10.2.1 on 2025-01-15; Adafruit Feather RP2040"
+        "Adafruit CircuitPython 11.0.0 on 2026-12-08; Adafruit Feather RP2040"
     )
     with (
-        patch("scripts.build.get_mpy_cross_major", return_value=9),
+        patch("scripts.build.get_mpy_cross_major", return_value=10),
         pytest.raises(VersionError, match="mpy-cross"),
     ):
         MpyCross().check_version(mount)
 
 
 def test_expected_circuitpython_major_matches_setup_script_default() -> None:
-    # setup_mpy_cross.sh defaults to 10.3.1 → major = 10
-    assert EXPECTED_CIRCUITPYTHON_MAJOR == 10
+    # setup_mpy_cross.sh defaults to 11.0.0 → major = 11
+    assert EXPECTED_CIRCUITPYTHON_MAJOR == 11

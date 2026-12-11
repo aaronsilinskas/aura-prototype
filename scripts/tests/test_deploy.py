@@ -964,7 +964,7 @@ def test_version_mismatch_with_device_mounted_error_carries_the_toolchain_messag
             None, mount, source_root=source, toolchain=FakeToolchain(version_mismatch=True)
         )
 
-    assert str(raised.value) == "mpy-cross major version 9 does not match CircuitPython 10.x"
+    assert str(raised.value) == "mpy-cross major version 10 does not match CircuitPython 11.x"
 
 
 def test_version_mismatch_with_device_mounted_writes_nothing_to_the_mount(tmp_path: Path) -> None:

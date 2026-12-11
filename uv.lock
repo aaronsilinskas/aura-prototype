@@ -122,7 +122,7 @@ dev = [
 [package.metadata.requires-dev]
 dev = [
     { name = "adafruit-board-toolkit", specifier = ">=1.1.2" },
-    { name = "circuitpython-stubs", specifier = "==10.3.1" },
+    { name = "circuitpython-stubs", specifier = "==11.0.0" },
     { name = "import-linter", specifier = ">=2.3" },
     { name = "mypy", specifier = "==2.4.1" },
     { name = "pre-commit", specifier = ">=4.0.0" },
@@ -146,11 +146,11 @@ wheels = [
 
 [[package]]
 name = "circuitpython-stubs"
-version = "10.3.1"
+version = "11.0.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/e1/69/32bbffcc7d1156572c9d9e5240dfdc1230a90e96dc27302ba7ec1f8afe61/circuitpython_stubs-10.3.1.tar.gz", hash = "sha256:8942d496d3c828f542163f164592b8890a96a96c411ee12ccd6200bbc3e0f6d9", size = 414074, upload-time = "2026-09-14T20:08:48.045Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b7/e3/bdd985441d11595cf56bd1fc413b5337d031e85c878f0a14feaa2a6e62f0/circuitpython_stubs-11.0.0.tar.gz", hash = "sha256:cf8a51a1669b2cadf1eb047d71ac0d837cbd6ceaf0001dc5f4ce6d2295c6069c", size = 465784, upload-time = "2026-12-08T02:41:37.372Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/07/ed/62b6b080bd73a45843be5007c2308e617cce45efdfa3d111799d3c6863de/circuitpython_stubs-10.3.1-py3-none-any.whl", hash = "sha256:10e628e3d3ff58101e03a9051f384a2e3fc5b44a0f115bc4d50e0f27a03c6295", size = 1147041, upload-time = "2026-09-14T20:08:46.412Z" },
+    { url = "https://files.pythonhosted.org/packages/d9/e7/6aef076b4dd3f18dc0b3aa355914df85d7fab6753bb5f422337aadf911d3/circuitpython_stubs-11.0.0-py3-none-any.whl", hash = "sha256:8d9674d7060c7c5f5df29b9d9bc15a5070b0952ae9482c978248c67248af765e", size = 1221843, upload-time = "2026-12-08T02:41:35.763Z" },
 ]
 
 [[package]]

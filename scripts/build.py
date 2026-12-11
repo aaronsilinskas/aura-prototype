@@ -28,7 +28,7 @@ _MPY_CROSS_BIN: Final = os.environ.get("MPY_CROSS", _DEFAULT_MPY_CROSS)
 # Repo-pinned CircuitPython major version.  Must match the major version used by
 # the installed mpy-cross binary (see scripts/setup_mpy_cross.sh) and the firmware
 # flashed on target devices.  Bump when upgrading CircuitPython.
-EXPECTED_CIRCUITPYTHON_MAJOR: Final = 10
+EXPECTED_CIRCUITPYTHON_MAJOR: Final = 11
 
 _BOOT_OUT_VERSION_RE: Final = re.compile(r"Adafruit CircuitPython (\d+)\.")
 _MPY_CROSS_VERSION_RE: Final = re.compile(r"CircuitPython (\d+)\.")
