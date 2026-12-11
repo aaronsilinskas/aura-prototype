@@ -37,10 +37,10 @@ _TEST_ONLY_PATHS: Final = (Path("app/simulation"), Path("hardware/simulated"))
 NATIVE_ARCH: Final = "armv7emsp"
 
 # Repo-relative paths whose modules ship as native code for NATIVE_ARCH rather
-# than bytecode: the per-pixel path, measured in docs/perf/frame-rate.md.
+# than bytecode: the effects and the engine that runs them, measured in
+# docs/perf/frame-rate.md.
 NATIVE_PATHS: Final = (
-    Path("effects/layers"),
-    Path("effects/palette.py"),
+    Path("effects"),
     Path("engine/effects"),
 )
 

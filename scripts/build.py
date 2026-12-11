@@ -53,7 +53,7 @@ class BuildResult:
         self.pruned = pruned
 
 
-def mpy_cross_compile(src: Path, dest: Path, arch: str | None = None) -> None:
+def mpy_cross_compile(src: Path, dest: Path, arch: str | None) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
     native = [f"-march={arch}", "-X", "emit=native"] if arch is not None else []
     try:

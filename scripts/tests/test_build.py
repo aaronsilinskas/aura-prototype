@@ -15,9 +15,9 @@ def fake_compile(src: Path, dest: Path, arch: str | None) -> None:
 
 def make_source_tree(root: Path) -> None:
     """Create a minimal fake source tree that mirrors the real repo layout."""
-    (root / "effects").mkdir()
-    (root / "effects" / "__init__.py").write_text("# effects init")
-    (root / "effects" / "render.py").write_text("# render")
+    (root / "app").mkdir()
+    (root / "app" / "__init__.py").write_text("# effects init")
+    (root / "app" / "render.py").write_text("# render")
 
     (root / "engine").mkdir()
     (root / "engine" / "timer.py").write_text("# timer")
@@ -47,7 +47,7 @@ def test_python_module_is_compiled_to_mpy_in_staging_tree(tmp_path: Path) -> Non
 
     build(source_root=source, staging_root=staging, compile=fake_compile)
 
-    assert (staging / "effects" / "render.mpy").exists()
+    assert (staging / "app" / "render.mpy").exists()
 
 
 def test_init_py_is_compiled_to_mpy(tmp_path: Path) -> None:
@@ -58,7 +58,7 @@ def test_init_py_is_compiled_to_mpy(tmp_path: Path) -> None:
 
     build(source_root=source, staging_root=staging, compile=fake_compile)
 
-    assert (staging / "effects" / "__init__.mpy").exists()
+    assert (staging / "app" / "__init__.mpy").exists()
 
 
 def test_source_py_is_not_present_in_staging_tree(tmp_path: Path) -> None:
@@ -69,8 +69,8 @@ def test_source_py_is_not_present_in_staging_tree(tmp_path: Path) -> None:
 
     build(source_root=source, staging_root=staging, compile=fake_compile)
 
-    assert not (staging / "effects" / "render.py").exists()
-    assert not (staging / "effects" / "__init__.py").exists()
+    assert not (staging / "app" / "render.py").exists()
+    assert not (staging / "app" / "__init__.py").exists()
 
 
 def test_python_modules_in_every_module_directory_are_compiled(tmp_path: Path) -> None:
@@ -81,7 +81,7 @@ def test_python_modules_in_every_module_directory_are_compiled(tmp_path: Path) -
 
     build(source_root=source, staging_root=staging, compile=fake_compile)
 
-    assert (staging / "effects" / "render.mpy").exists()
+    assert (staging / "app" / "render.mpy").exists()
     assert (staging / "engine" / "timer.mpy").exists()
     assert (staging / "magic" / "aura.mpy").exists()
     assert (staging / "packs" / "__init__.mpy").exists()
@@ -195,8 +195,8 @@ def test_build_returns_compiled_count(tmp_path: Path) -> None:
 def test_build_compiled_count_matches_py_files_processed(tmp_path: Path) -> None:
     source = tmp_path / "source"
     source.mkdir()
-    (source / "effects").mkdir()
-    (source / "effects" / "render.py").write_text("# render")
+    (source / "app").mkdir()
+    (source / "app" / "render.py").write_text("# render")
     staging = tmp_path / "build"
 
     result = build(source_root=source, staging_root=staging, compile=fake_compile)
@@ -227,8 +227,8 @@ def test_unchanged_module_is_skipped_on_second_build(tmp_path: Path) -> None:
 def test_changed_module_is_recompiled_on_second_build(tmp_path: Path) -> None:
     source = tmp_path / "source"
     source.mkdir()
-    (source / "effects").mkdir()
-    render_py = source / "effects" / "render.py"
+    (source / "app").mkdir()
+    render_py = source / "app" / "render.py"
     render_py.write_text("# original")
     staging = tmp_path / "build"
     compile_calls: list[str] = []
@@ -251,10 +251,10 @@ def test_changed_module_is_recompiled_on_second_build(tmp_path: Path) -> None:
 def test_only_changed_module_is_recompiled_not_unchanged_sibling(tmp_path: Path) -> None:
     source = tmp_path / "source"
     source.mkdir()
-    (source / "effects").mkdir()
-    render_py = source / "effects" / "render.py"
+    (source / "app").mkdir()
+    render_py = source / "app" / "render.py"
     render_py.write_text("# original render")
-    (source / "effects" / "palette.py").write_text("# palette")
+    (source / "app" / "palette.py").write_text("# palette")
     staging = tmp_path / "build"
     compile_calls: list[str] = []
 
@@ -278,10 +278,10 @@ def test_only_changed_module_is_recompiled_not_unchanged_sibling(tmp_path: Path)
 def test_deleted_source_py_is_pruned_from_staging_tree(tmp_path: Path) -> None:
     source = tmp_path / "source"
     source.mkdir()
-    (source / "effects").mkdir()
-    render_py = source / "effects" / "render.py"
+    (source / "app").mkdir()
+    render_py = source / "app" / "render.py"
     render_py.write_text("# render")
-    (source / "effects" / "palette.py").write_text("# palette")
+    (source / "app" / "palette.py").write_text("# palette")
     staging = tmp_path / "build"
 
     build(source_root=source, staging_root=staging, compile=fake_compile)
@@ -289,37 +289,37 @@ def test_deleted_source_py_is_pruned_from_staging_tree(tmp_path: Path) -> None:
 
     result = build(source_root=source, staging_root=staging, compile=fake_compile)
 
-    assert not (staging / "effects" / "render.mpy").exists()
+    assert not (staging / "app" / "render.mpy").exists()
     assert result.pruned >= 1
 
 
 def test_multiple_deleted_sources_are_all_pruned_from_staging_tree(tmp_path: Path) -> None:
     source = tmp_path / "source"
     source.mkdir()
-    (source / "effects").mkdir()
-    (source / "effects" / "a.py").write_text("# a")
-    (source / "effects" / "b.py").write_text("# b")
-    (source / "effects" / "c.py").write_text("# c")
+    (source / "app").mkdir()
+    (source / "app" / "a.py").write_text("# a")
+    (source / "app" / "b.py").write_text("# b")
+    (source / "app" / "c.py").write_text("# c")
     staging = tmp_path / "build"
 
     build(source_root=source, staging_root=staging, compile=fake_compile)
 
-    (source / "effects" / "a.py").unlink()
-    (source / "effects" / "b.py").unlink()
+    (source / "app" / "a.py").unlink()
+    (source / "app" / "b.py").unlink()
 
     result = build(source_root=source, staging_root=staging, compile=fake_compile)
 
     assert result.pruned == 2
-    assert not (staging / "effects" / "a.mpy").exists()
-    assert not (staging / "effects" / "b.mpy").exists()
-    assert (staging / "effects" / "c.mpy").exists()
+    assert not (staging / "app" / "a.mpy").exists()
+    assert not (staging / "app" / "b.mpy").exists()
+    assert (staging / "app" / "c.mpy").exists()
 
 
 def test_skip_decision_uses_content_hash_not_mtime(tmp_path: Path) -> None:
     source = tmp_path / "source"
     source.mkdir()
-    (source / "effects").mkdir()
-    render_py = source / "effects" / "render.py"
+    (source / "app").mkdir()
+    render_py = source / "app" / "render.py"
     render_py.write_text("# original")
     staging = tmp_path / "build"
     compile_calls: list[str] = []
@@ -347,8 +347,8 @@ def test_module_with_identical_content_is_skipped_even_when_mtime_advances(
 ) -> None:
     source = tmp_path / "source"
     source.mkdir()
-    (source / "effects").mkdir()
-    render_py = source / "effects" / "render.py"
+    (source / "app").mkdir()
+    render_py = source / "app" / "render.py"
     render_py.write_text("# same content")
     staging = tmp_path / "build"
     compile_calls: list[str] = []
@@ -372,9 +372,9 @@ def test_module_with_identical_content_is_skipped_even_when_mtime_advances(
 def test_first_build_compiles_all_modules_with_no_prior_staging_tree(tmp_path: Path) -> None:
     source = tmp_path / "source"
     source.mkdir()
-    (source / "effects").mkdir()
-    (source / "effects" / "render.py").write_text("# render")
-    (source / "effects" / "palette.py").write_text("# palette")
+    (source / "app").mkdir()
+    (source / "app" / "render.py").write_text("# render")
+    (source / "app" / "palette.py").write_text("# palette")
     staging = tmp_path / "build"
     compile_calls: list[str] = []
 
@@ -407,8 +407,8 @@ def test_deleted_raw_data_file_is_pruned_from_staging_tree(tmp_path: Path) -> No
 
 def test_staged_file_the_ship_list_does_not_produce_is_pruned(tmp_path: Path) -> None:
     source = tmp_path / "source"
-    (source / "effects").mkdir(parents=True)
-    (source / "effects" / "render.py").write_text("# render")
+    (source / "app").mkdir(parents=True)
+    (source / "app" / "render.py").write_text("# render")
     staging = tmp_path / "build"
     (staging / "rules").mkdir(parents=True)
     (staging / "rules" / "__init__.mpy").write_text("left by an older build")

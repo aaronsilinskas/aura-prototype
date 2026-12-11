@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from scripts.ship_list import ShipEntry, governed_mount_files, ship_list
+from scripts.ship_list import NATIVE_PATHS, ShipEntry, governed_mount_files, ship_list
 
 
 def write(root: Path, *rel_paths: str) -> None:
@@ -182,8 +182,5 @@ def test_native_entry_lands_as_py_when_deployed_as_source(tmp_path: Path) -> Non
     assert entry.source_device == Path("effects/layers/sparkle_layer.py")
 
 
-def test_pack_items_never_ship_as_native_code(tmp_path: Path) -> None:
-    # The pack loader finds items by file stem, so it can't import foo.<arch>.mpy.
-    write(tmp_path, "packs/core/effects/fire.py", "packs/scenes/demo/rules/__init__.py")
-
-    assert all(entry.arch is None for entry in ship_list(tmp_path).modules)
+def test_no_native_path_reaches_the_pack_items_the_stem_scanning_loader_imports() -> None:
+    assert not any(path.is_relative_to("packs") for path in NATIVE_PATHS)
