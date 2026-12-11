@@ -11,7 +11,15 @@ import gc
 
 import microcontroller
 
+TYPE_CHECKING = False
+
+if TYPE_CHECKING:
+    from typing import Final
+
 __all__ = ["run_scene"]
+
+_TICKS_PER_COLLECT: Final = 30
+"""Ticks between explicit collections, as ``docs/perf/frame-rate.md`` measures."""
 
 
 def run_scene() -> None:
@@ -52,6 +60,10 @@ def _boot_and_tick() -> None:
         hw, read_boot_mapping(), reset=microcontroller.reset, logger=hw_logger
     ).tick
 
+    ticks_since_collect = 0
     while True:
         tick()
-        gc.collect()
+        ticks_since_collect += 1
+        if ticks_since_collect == _TICKS_PER_COLLECT:
+            ticks_since_collect = 0
+            gc.collect()

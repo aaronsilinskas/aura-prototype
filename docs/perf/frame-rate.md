@@ -47,6 +47,41 @@ Reopen this if the device comes to hold a large read-only table loaded from a fi
 
 Each measured build adds a section, newest first, headed with the board, firmware version, commit and build mode.
 
+## Pimoroni Pico Plus 2 (RP2350B), CircuitPython 11.0.0, 000812fd, native .mpy for effects, internal SRAM, 30 s settle, PIO IR reader, collect every 30 ticks
+
+Measured 2026-12-12 on the same board, `aura-device.json` and libraries as the section below. The one change: `app/run_scene.py` calls `gc.collect()` once every 30 ticks instead of after every tick. Verdict: keep it.
+
+Every column ran with the 30 s settle, at 24, 60 and 250 pixels, 2 boots each. The control is `main` before this change (bee7de78, the section below's build), run again in the same session. "IR off" sets `ir.enabled` to `false`.
+
+**Why `lightning` slowed whenever IR was on (#1541).** The time went to the collector, not to IR or to `lightning`'s own work:
+
+- **The collection doubled, nothing else changed.** A throwaway build, not committed, timed each part of the tick at 60 pixels. With IR off and on, `lightning`'s render took the same 12 ms a tick, and the rest of the tick was within 0.3 ms. The per-tick `gc.collect()` took 8.9 ms with IR off and 18.3 ms with IR on. During `dark` it took 8.6-9.0 ms either way. So the gap isn't in what IR declares to the scene (its capabilities), in where its PIO and DMA run, or in `lightning`'s rendering.
+- **What doubles it.** CircuitPython's collector marks with a 64-entry stack (`MICROPY_ALLOC_GC_STACK_SIZE`, in `py/gc.c`). When the blocks it still has to visit outgrow that stack, it sets an overflow flag, and `gc_deal_with_stack_overflow` then rescans every marked block in the heap: a second mark pass, about as long as the first.
+- **Forcing an overflow reproduces it.** During `dark` with IR on, keeping one list of 200 new empty lists alive took the collection from 9.0 to 18.6 ms; a list of 40 left it at 9.0. During `lightning`, already at 18.3 ms, the same 200-list added only 0.9 ms. So an overflow costs one extra pass, whatever overflows.
+- **Which block overflows wasn't pinned down.** Whether the stack overflows depends on the order the marker reaches blocks. A declared `ir` section adds objects, whether it has emitters only or receivers only, and that tips `lightning`'s object graph over the limit. It isn't particular to `lightning` or to IR: any scene whose graph overflows pays the second pass, so a real scene that strikes `lightning` pays it only if its own graph overflows. That wasn't measured.
+- **Not allocation.** Floats on this port are not heap objects (`MICROPY_OBJ_REPR_C`), so `lightning`'s float math doesn't feed the collector, and the heap left after each collection grew by the same 7 KB from `dark` to `lightning` with IR off and on.
+
+**The change.** A collection costs the same as before, about 9 ms, or 18 ms when the graph overflows, but a tick pays it once in 30 instead of every time. 30 is about once a second at 30 FPS; no other interval was measured. The longest tick doesn't shrink: one tick in 30 still carries the collection. Between collections, CircuitPython's own collector runs if an allocation finds internal SRAM full. No benchmark boot raised `MemoryError`; a scene left running for many minutes wasn't tried.
+
+**This sweep.** With IR on, every effect gains 16-133% over the control, most on short strips, where the collection was a larger share of the tick. `lightning`'s cost from IR falls from 11-29% to 2-3%, in line with the other effects, which lose 0-5% to IR in both builds.
+
+| Effect | Pixels | Control, IR off | Control, IR on | This build, IR off | This build, IR on | Spread, IR on (min-max) | Change from control, IR on | IR's cost, control | IR's cost, this build |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| fire | 24 | 48.7 | 46.5 | 83.1 | 82.8 | 82.8-82.9 | +78% | 5% | 0% |
+| fire | 60 | 37.1 | 36.5 | 55.8 | 54.8 | 54.8-54.9 | +50% | 2% | 2% |
+| fire | 250 | 17.5 | 17.2 | 20.6 | 20.4 | 20.4-20.4 | +19% | 2% | 1% |
+| dark | 24 | 44.3 | 42.9 | 75.1 | 72.0 | 71.8-72.3 | +68% | 3% | 4% |
+| dark | 60 | 32.9 | 32.4 | 47.4 | 46.7 | 46.5-46.9 | +44% | 2% | 1% |
+| dark | 250 | 14.2 | 13.9 | 16.2 | 16.1 | 15.8-16.4 | +16% | 2% | 1% |
+| lightning | 24 | 41.0 | 29.2 | 63.9 | 61.8 | 61.6-61.9 | +112% | 29% | 3% |
+| lightning | 60 | 28.9 | 22.6 | 37.7 | 36.9 | 36.8-37.0 | +63% | 22% | 2% |
+| lightning | 250 | 11.6 | 10.3 | 12.1 | 11.9 | 11.9-12.0 | +16% | 11% | 2% |
+| time | 24 | 31.0 | 29.8 | 70.0 | 69.5 | 69.5-69.5 | +133% | 4% | 1% |
+| time | 60 | 24.4 | 23.8 | 45.1 | 43.2 | 43.2-43.2 | +82% | 2% | 4% |
+| time | 250 | 11.8 | 11.6 | 14.9 | 14.9 | 14.9-14.9 | +28% | 2% | 0% |
+
+Only 24, 60 and 250 pixels were run, so the max isn't remeasured.
+
 ## Pimoroni Pico Plus 2 (RP2350B), CircuitPython 11.0.0, 91422af3, native .mpy for effects, internal SRAM, 30 s settle, PIO IR reader
 
 Measured 2026-12-11 on the same board, `aura-device.json` and libraries as the sections below, with its three IR receivers (`GP9`, `GP10`, `GP28`) and three emitters. Two changes, both in the IR receive path (#1539). On RP2040/RP2350, `PioPulseReader` times each IR pulse in a PIO state machine and DMA writes one word per edge into a ring, in place of `pulseio.PulseIn`. An idle transmitter's per-tick poll makes one busy check instead of three calls. Verdict: keep both.
@@ -75,7 +110,7 @@ Every column ran with the 30 s settle, at 24, 60 and 250 pixels, 2 boots each. T
 
 A demodulated Aura frame played into a `PioPulseReader` by a second state machine came back with every duration 1-3 µs long, about what the generating state machine's own instructions add, against the decoder's 250 µs tolerance, and decoded to its payload. The **Tag protocol** and every decoder are unchanged.
 
-**This sweep.** The PIO reader recovers 77-100% of IR's cost for `fire`, `dark` and `time`, and every effect gains 17-33% over the control. `lightning` gains as much, but stays well below IR off: 26-55% recovered. Its gap isn't in the receive path. With the receivers removed and the emitters kept, `lightning` ran at 22.4 FPS at 60 pixels. With the emitters removed and the receivers kept, it ran at 21.6, and with audio off and IR on at 22.2, against 28.9 with IR off. So any `ir` section costs `lightning` about 11 ms a frame at 60 pixels, while the other effects lose under 2% with the receivers gone. Why is still open (#1541).
+**This sweep.** The PIO reader recovers 77-100% of IR's cost for `fire`, `dark` and `time`, and every effect gains 17-33% over the control. `lightning` gains as much, but stays well below IR off: 26-55% recovered. Its gap isn't in the receive path. With the receivers removed and the emitters kept, `lightning` ran at 22.4 FPS at 60 pixels. With the emitters removed and the receivers kept, it ran at 21.6, and with audio off and IR on at 22.2, against 28.9 with IR off. So any `ir` section costs `lightning` about 11 ms a frame at 60 pixels, while the other effects lose under 2% with the receivers gone. The `collect every 30 ticks` section explains why (#1541).
 
 | Effect | Pixels | IR off | IR on, `PulseIn` (control) | IR on, PIO reader (this build) | Spread (min-max) | Change from control | Share of IR's cost recovered |
 |---|---:|---:|---:|---:|---:|---:|---:|

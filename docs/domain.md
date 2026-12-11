@@ -77,8 +77,8 @@ app/              Composition layer — the one place allowed to import both the
                   runtime machinery and hardware.* together
   scene_composition.py  The **Scene boot**, board-free and CPython-testable; shared by
                         the device and the **Simulated device**
-  run_scene.py          The device-only entry point: bring-up, then the boot's tick in a loop,
-                        all inside internal SRAM
+  run_scene.py          The device-only entry point: bring-up, then the boot's tick in a loop
+                        with a periodic collection, all inside internal SRAM
   simulation/           Test-only **Simulation test harness**; never deployed
 
 examples/         Runnable CircuitPython entry points; deploy-watch's flash targets
