@@ -1,7 +1,8 @@
 """Device-only scene entry point — brings hardware up and runs any standard-IR scene.
 
-``build_hardware`` imports board, busio, pulseio and digitalio, so this module
-runs only on the device; the board-free boot lives in ``app.scene_composition``.
+It imports ``microcontroller``, and ``build_hardware`` imports board, busio,
+pulseio and digitalio, so this module runs only on the device; the board-free
+boot lives in ``app.scene_composition``.
 """
 
 from __future__ import annotations
@@ -18,21 +19,21 @@ def run_scene() -> None:
 
     On a board with PSRAM, CircuitPython 11 puts the heap there first, and the
     whole tick runs slower. Inside ``microcontroller.internal_memory`` every
-    allocation goes to internal SRAM instead, so the imports below sit inside
-    the block too: the modules' code is as hot as the frame state.
+    allocation goes to internal SRAM instead, so ``_boot_and_tick``'s imports sit
+    inside the block too: the modules' code is as hot as the frame state.
     ``docs/perf/frame-rate.md`` has the measurements.
     """
     internal_memory = microcontroller.internal_memory
     if internal_memory is None:
-        _run()
+        _boot_and_tick()
         return
     # Stub defect: circuitpython-stubs declares each native __exit__ without the
     # three exception arguments that `with` passes, which the firmware accepts.
     with internal_memory:  # type: ignore[call-arg]
-        _run()
+        _boot_and_tick()
 
 
-def _run() -> None:
+def _boot_and_tick() -> None:
     """Bring hardware up via ``build_hardware``, then tick the boot scene forever.
 
     Hardware comes up before the boot because the mounted SD card can name the

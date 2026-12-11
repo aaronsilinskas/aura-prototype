@@ -22,11 +22,11 @@ Each measured build adds a section, newest first, headed with the board, firmwar
 
 ## Pimoroni Pico Plus 2 (RP2350B), CircuitPython 11.0.0, 1e37be15, compiled .mpy, internal SRAM
 
-Measured 2026-12-11 on the same board, `aura-device.json` and libraries as the 11.0.0 section below. The one change: `app/run_scene.py` imports the app, builds the hardware and runs the scene inside `microcontroller.internal_memory`, so the heap the device uses sits in internal SRAM rather than PSRAM.
+Measured 2026-12-11 on the same board, `aura-device.json` and libraries as the 11.0.0 section below. The one change: `app/run_scene.py` imports the app, builds the hardware and runs the scene inside `microcontroller.internal_memory`, so the heap the device uses sits in internal SRAM rather than PSRAM. Verdict: keep it.
 
-Every effect is faster than on plain 11.0.0 at every pixel count, by more than the spread of either build: 16-48% for `fire` and 27-94% for the others. `dark`, `lightning` and `time` now beat 10.3.2 up to 120 pixels, and come within 12% of it at 250. No boot raised `MemoryError`, including at 500 and 1000 pixels. After the boot at the board's own 75 pixels, the heap held 146 KB and the largest free block of internal SRAM was 229 KB.
+Every effect is faster than on plain 11.0.0 at every pixel count, by more than the spread of either build: 16-48% for `fire` and 27-94% for the others. `dark`, `lightning` and `time` now beat 10.3.2 up to 120 pixels, and come within 12% of it at 250. No boot raised `MemoryError`, including at 500 and 1000 pixels. After the boot at the board's own 75 pixels, the heap held 146 KB, and the largest `bytearray` that internal SRAM could still take was 234 KB. That is the benchmark scene's margin only: inside the block a full SRAM raises `MemoryError` rather than spilling into PSRAM, so a much larger scene, or a driver that needs a large SRAM buffer, can run out.
 
-Placing only the scene's ticks in internal SRAM, after the imports and the hardware, was a smaller win in a two-boot check against the same build without the block: 2-8% at 60 pixels and 8-15% at 250, where running everything in the block gained 27-42% at 60. The modules' code is as hot as the frame state, so the imports go inside the block too.
+Placing only the scene's ticks in internal SRAM, after the imports and the hardware, was a smaller win in a two-boot check against the same build without the block: 2-8% at 60 pixels and 8-15% at 250, where opening the block in `code.py`, around every import, gained 27-42% at 60. That check's 60-pixel rates ran below the full sweep's, so take the two-boot figures as a comparison between placements only. The modules' code is as hot as the frame state, so the imports go inside the block too.
 
 `fire` gains least and stays 15-50% below 10.3.2. Its boots spread wider than the other effects' at 24 and 60 pixels (13.6-16.0 and 8.7-10.1 FPS), though not by the twofold split seen on 10.3.2. Where its state lives explains part of its 11.0.0 slowdown, not all of it.
 
@@ -56,7 +56,7 @@ Max: 250 px, as on plain 11.0.0.
 
 Measured 2026-12-11 on the same board and `aura-device.json` as the 10.3.2 baseline below. The `.mpy` files were built with `mpy-cross` 11.0.0. The board's `lib/` libraries are the ones installed under 10.x; `circup` found none to update.
 
-Every effect is slower than on 10.3.2. `dark`, `lightning` and `time` lose 6-11% at 24 pixels and 29-40% at 250. `fire` loses 26-60%, measured against its bimodal 10.3.2 means, and is no longer bimodal itself: its boots agree to within 0.7 FPS. 11.0.0 allocates from PSRAM before internal SRAM on this board, where 10.3.x did the reverse; that is untested as the cause.
+Every effect is slower than on 10.3.2. `dark`, `lightning` and `time` lose 6-11% at 24 pixels and 29-40% at 250. `fire` loses 26-60%, measured against its bimodal 10.3.2 means, and is no longer bimodal itself: its boots agree to within 0.7 FPS. 11.0.0 allocates from PSRAM before internal SRAM on this board, where 10.3.x did the reverse. The internal-SRAM section above tests that as the cause.
 
 | Effect | Pixels | Mean FPS | Spread (min-max) | Change from 10.3.2 |
 |---|---:|---:|---:|---:|
