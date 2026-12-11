@@ -20,6 +20,51 @@ A full sweep takes about half an hour. Each table gives the mean frame rate acro
 
 Each measured build adds a section, newest first, headed with the board, firmware version, commit and build mode.
 
+## Pimoroni Pico Plus 2 (RP2350B), CircuitPython 11.0.0, ba947027, native .mpy for the per-pixel path, internal SRAM
+
+Measured 2026-12-11 on the same board, `aura-device.json` and libraries as the internal-SRAM section below. The one change: the layers, their renderers, the palette and `engine/effects` ship as `foo.armv7emsp.mpy`, which `mpy-cross -march=armv7emsp -X emit=native` compiles (`NATIVE_PATHS` in `scripts/ship_list.py`). Every other module stays bytecode. Verdict: keep it.
+
+CircuitPython 11.0.0 imports `foo.armv7emsp.mpy` before `foo.mpy`. Bytecode in a CIRCUITPY `.mpy` runs in place from flash, but the loader copies native code onto the heap (`MP_PLAT_ALLOC_EXEC`, which the RP2350 port leaves as a heap allocation). Inside `internal_memory`, that heap is SRAM. The native files total 57 KB, against 18 KB of bytecode for the same modules.
+
+`fire` gains most, 23-59%, and more as the strip grows. `dark` gains 6-28%. `lightning` and `time` gain 6-13% from 120 pixels up, but at 24 and 60 pixels they are within about 3% of the bytecode build, where the rules and outputs, still bytecode, dominate a tick. No boot raised `MemoryError`. The max rises from 250 to 500 pixels, where `fire` now holds 2.5 FPS. At 1000 pixels it still drops below `MIN_FPS`, not on memory.
+
+Before the sweep, a two-boot check at 60 and 250 pixels compared four builds on the same commit:
+
+| Build | fire 60 / 250 | dark 60 / 250 | lightning 60 / 250 | time 60 / 250 |
+|---|---:|---:|---:|---:|
+| Bytecode, the control | 9.4 / 2.8 | 22.1 / 8.0 | 16.2 / 6.2 | 17.1 / 6.7 |
+| Native layers, renderers and palette | 11.7 / 4.0 | 25.7 / 9.8 | 16.9 / 6.5 | 18.6 / 7.7 |
+| The same, plus `engine/effects` (this build) | 12.6 / 4.3 | 26.5 / 10.2 | 17.1 / 6.7 | 18.8 / 7.7 |
+| Every module that compiles native | did not boot | | | |
+
+The control matched the internal-SRAM sweep below to within its spread. The all-native build doesn't boot. The pack loader finds items by file stem, so it read `packs/scenes/benchmark/rules/__init__.armv7emsp.mpy` as a module named `__init__.armv7emsp`, and the import failed. Ten modules can't be compiled native at all: mpy-cross stops with `NotImplementedError: native raise` on `raise ... from ...`. Native code for every module that does compile comes to about 500 KB, more SRAM than the heap had free, so that build was not pursued.
+
+| Effect | Pixels | Mean FPS | Spread (min-max) | Change from internal SRAM | Change from 10.3.2 |
+|---|---:|---:|---:|---:|---:|
+| fire | 24 | 17.8 | 17.2-18.9 | +23% | -8% |
+| fire | 60 | 12.3 | 11.8-13.2 | +34% | +11% |
+| fire | 120 | 7.9 | 7.5-8.6 | +52% | +30% |
+| fire | 250 | 4.6 | 4.3-5.0 | +59% | -21% |
+| fire | 500 | 2.5 | 2.4-2.5 | new | -50% |
+| dark | 24 | 35.8 | 35.6-35.9 | +6% | +94% |
+| dark | 60 | 25.7 | 25.3-25.9 | +13% | +72% |
+| dark | 120 | 17.5 | 17.3-17.9 | +24% | +50% |
+| dark | 250 | 10.4 | 10.3-10.6 | +28% | +30% |
+| dark | 500 | 5.9 | 5.7-6.0 | new | +16% |
+| lightning | 24 | 23.4 | 23.3-23.5 | -3% | +34% |
+| lightning | 60 | 16.6 | 16.6-16.7 | -1% | +21% |
+| lightning | 120 | 11.4 | 11.3-11.5 | +6% | +9% |
+| lightning | 250 | 6.7 | 6.6-6.8 | +6% | -1% |
+| lightning | 500 | 3.8 | 3.7-3.9 | new | -7% |
+| time | 24 | 24.3 | 24.3-24.4 | -3% | +35% |
+| time | 60 | 18.2 | 18.2-18.2 | +2% | +25% |
+| time | 120 | 12.8 | 12.6-12.9 | +9% | +11% |
+| time | 250 | 7.8 | 7.7-7.9 | +13% | 0% |
+| time | 500 | 4.5 | 4.4-4.6 | new | -8% |
+
+Dropped: 1000 px (fire at 1.3 FPS).
+Max: 500 px, up from 250 px.
+
 ## Pimoroni Pico Plus 2 (RP2350B), CircuitPython 11.0.0, 1e37be15, compiled .mpy, internal SRAM
 
 Measured 2026-12-11 on the same board, `aura-device.json` and libraries as the 11.0.0 section below. The one change: `app/run_scene.py` imports the app, builds the hardware and runs the scene inside `microcontroller.internal_memory`, so the heap the device uses sits in internal SRAM rather than PSRAM. Verdict: keep it.
