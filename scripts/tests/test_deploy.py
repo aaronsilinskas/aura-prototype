@@ -328,78 +328,104 @@ def test_hardware_subdirectory_modules_are_deployed(tmp_path: Path) -> None:
     assert (mount / "hardware" / "shared" / "matrix_output.mpy").exists()
 
 
-def test_existing_destination_file_is_not_overwritten(tmp_path: Path) -> None:
-    source = tmp_path / "source"
-    source.mkdir()
-    make_source_tree(source)
-    mount = tmp_path / "mount"
-    mount.mkdir()
-    (mount / "app").mkdir()
-    dest = mount / "app" / "render.mpy"
-    dest.write_bytes(b"DEVICE_MPY")
-
-    plan_and_execute(None, mount, source_root=source)
-
-    assert dest.read_bytes() == b"DEVICE_MPY"
-
-
 _BASE_TIME = 1_000_000.0
 
+# FakeToolchain writes "FAKE_MPY:<name>", so this is the staged render.mpy's content.
+_STAGED_RENDER = "FAKE_MPY:render.py"
 
-def test_file_within_fat32_tolerance_is_skipped(tmp_path: Path) -> None:
+
+def board_render_mpy(source: Path, mount: Path, content: str, offset: float) -> Path:
+    """Put *content* on the board as render.mpy, *offset* seconds from its source's mtime.
+
+    The skip is compared against the staged .mpy, which keeps its source .py's mtime.
+    """
+    os.utime(source / "app" / "render.py", (_BASE_TIME, _BASE_TIME))
+    (mount / "app").mkdir()
+    dest = mount / "app" / "render.mpy"
+    dest.write_text(content)
+    os.utime(dest, (_BASE_TIME + offset, _BASE_TIME + offset))
+    return dest
+
+
+@pytest.mark.parametrize("offset", [-2, -1, 0, 1, 2])
+def test_board_copy_with_same_size_and_mtime_within_2_s_is_skipped(
+    tmp_path: Path, offset: float
+) -> None:
     source = tmp_path / "source"
     source.mkdir()
     make_source_tree(source)
     mount = tmp_path / "mount"
     mount.mkdir()
-    (mount / "app").mkdir()
-    # The mtime skip is compared against the staging .mpy, not the source .py.
-    dest = mount / "app" / "render.mpy"
-    dest.write_bytes(b"DEVICE_MPY")
-    src = source / "app" / "render.py"
-    os.utime(src, (_BASE_TIME, _BASE_TIME))
-    os.utime(dest, (_BASE_TIME - 1, _BASE_TIME - 1))  # 1 s behind — within tolerance
+    board_copy = "B" * len(_STAGED_RENDER)
+    dest = board_render_mpy(source, mount, board_copy, offset)
 
     plan_and_execute(None, mount, source_root=source)
 
-    assert dest.read_bytes() == b"DEVICE_MPY"
+    assert dest.read_text() == board_copy
 
 
-def test_file_at_fat32_boundary_is_skipped(tmp_path: Path) -> None:
+@pytest.mark.parametrize("offset", [-3, 3, 100])
+def test_board_copy_with_same_size_and_mtime_outside_2_s_is_overwritten(
+    tmp_path: Path, offset: float
+) -> None:
     source = tmp_path / "source"
     source.mkdir()
     make_source_tree(source)
     mount = tmp_path / "mount"
     mount.mkdir()
-    (mount / "app").mkdir()
-    dest = mount / "app" / "render.mpy"
-    dest.write_bytes(b"DEVICE_MPY")
-    src = source / "app" / "render.py"
-    os.utime(src, (_BASE_TIME, _BASE_TIME))
-    os.utime(dest, (_BASE_TIME - 2, _BASE_TIME - 2))  # exactly 2 s — still within tolerance
+    dest = board_render_mpy(source, mount, "B" * len(_STAGED_RENDER), offset)
 
     plan_and_execute(None, mount, source_root=source)
 
-    assert dest.read_bytes() == b"DEVICE_MPY"
+    assert dest.read_text() == _STAGED_RENDER
 
 
-def test_stale_destination_file_is_overwritten(tmp_path: Path) -> None:
+@pytest.mark.parametrize("offset", [0, 1, 100])
+def test_board_copy_with_different_size_is_overwritten_even_when_newer(
+    tmp_path: Path, offset: float
+) -> None:
     source = tmp_path / "source"
     source.mkdir()
     make_source_tree(source)
     mount = tmp_path / "mount"
     mount.mkdir()
-    (mount / "app").mkdir()
-    dest = mount / "app" / "render.mpy"
-    dest.write_bytes(b"STALE_MPY")
-    src = source / "app" / "render.py"
-    os.utime(src, (_BASE_TIME, _BASE_TIME))
-    os.utime(dest, (_BASE_TIME - 3, _BASE_TIME - 3))  # 3 s behind — outside tolerance
+    dest = board_render_mpy(source, mount, "DEVICE_MPY", offset)
 
     plan_and_execute(None, mount, source_root=source)
 
-    # FakeToolchain writes "FAKE_MPY:<name>" — the stale copy must be replaced.
-    assert dest.read_text() == "FAKE_MPY:render.py"
+    assert dest.read_text() == _STAGED_RENDER
+
+
+class SourceEchoToolchain(FakeToolchain):
+    """Compiles each module to its source text, so two builds' outputs differ."""
+
+    def compile(self, src: Path, dest: Path, arch: str | None) -> None:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(src.read_text())
+
+
+def test_redeploying_an_older_build_over_a_newer_one_restores_its_outputs(
+    tmp_path: Path,
+) -> None:
+    build_a = tmp_path / "build_a"
+    build_b = tmp_path / "build_b"
+    for root, render, mtime in (
+        (build_a, "# render A", _BASE_TIME),
+        (build_b, "# render B", _BASE_TIME + 100),
+    ):
+        root.mkdir()
+        make_source_tree(root)
+        src = root / "app" / "render.py"
+        src.write_text(render)
+        os.utime(src, (mtime, mtime))
+    mount = tmp_path / "mount"
+    mount.mkdir()
+    dest = mount / "app" / "render.mpy"
+
+    for root in (build_a, build_b, build_a):
+        plan_and_execute(None, mount, source_root=root, toolchain=SourceEchoToolchain())
+
+    assert dest.read_text() == "# render A"
 
 
 def test_dry_run_skips_mount_existence_check(tmp_path: Path, capsys) -> None:
