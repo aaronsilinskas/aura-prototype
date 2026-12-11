@@ -14,6 +14,7 @@ _CONFIG = """{
       "type": "neopixel",
       "pin": "GP16",
       "count": 75,
+      "brightness": 0.2,
       "scope_pixels": {"global.buff": [0, 15], "global.main": [15, 75]}
     },
     {"type": "neopixel", "pin": "GP17", "count": 24, "scope_pixels": {"ambient": [0, 24]}}
@@ -34,6 +35,7 @@ class FakeBoard:
         self.mount = mount
         self._answer = answer
         self._stale = stale
+        self.narrates = True
         self.boots: list[int] = []
         self.configs: list[dict] = []
         (mount / "aura-device.json").write_text(_CONFIG)
@@ -44,6 +46,8 @@ class FakeBoard:
         self.configs.append(config)
         boot = self.boots.count(count)
         self.boots.append(count)
+        if not self.narrates:
+            return ["soft reboot", "Traceback (most recent call last):", "ValueError: over budget"]
         built = 75 if self._stale else count
         narration = f"[hw] pixels[1] neopixel pin=GP16 count={built} order=GRB ok"
         return ["soft reboot", narration, *self._answer(count, boot)]
@@ -88,8 +92,25 @@ def test_writes_each_count_into_the_first_neopixel_strip_as_one_global_main_segm
         "type": "neopixel",
         "pin": "GP16",
         "count": 120,
+        "brightness": 0.125,
         "scope_pixels": {"global.main": [0, 120]},
     }
+
+
+def test_a_strip_no_longer_than_the_original_keeps_its_brightness(tmp_path):
+    board = FakeBoard(tmp_path, steady)
+
+    run_sweep(tmp_path, board, counts=(24,), boots=1)
+
+    assert board.configs[0]["pixels"][1]["brightness"] == 0.2
+
+
+def test_names_the_device_error_when_a_boot_never_builds_its_strip(tmp_path):
+    board = FakeBoard(tmp_path, steady, stale=True)
+    board.narrates = False
+
+    with pytest.raises(SweepError, match="ValueError: over budget"):
+        run_sweep(tmp_path, board, counts=(24,))
 
 
 def test_disables_every_other_pixel_entry_that_shows_global_main(tmp_path):

@@ -6,8 +6,9 @@ Usage
 
 For each count it writes the count into the first NeoPixel strip of the
 device's ``aura-device.json``, as one ``global.main`` segment covering the
-whole strip (the physical strip doesn't change; other pixel entries that show
-``global.main`` are disabled), then deploys and captures three boots with
+whole strip (the physical strip doesn't change; a longer strip is dimmed to
+keep the current budget, and other pixel entries that show ``global.main`` are
+disabled), then deploys and captures three boots with
 deploy-watch (``--scene benchmark``), checking each built that many pixels. A count is dropped,
 and the drop recorded, when a boot raises ``MemoryError`` or any effect runs
 below ``MIN_FPS``. The original ``aura-device.json`` is put back at the end,
@@ -100,7 +101,9 @@ def resize_strip(config_text: str, count: int) -> str:
     """Return *config_text* with its first NeoPixel strip as one *count*-pixel ``SCOPE`` segment.
 
     Every other pixel entry that shows ``SCOPE`` is disabled, so only that strip
-    renders the benchmark.
+    renders the benchmark. A strip longer than the original is dimmed by the
+    same ratio, so its worst-case draw stays the original's and the device's
+    ``neopixel_current_budget`` still passes.
 
     Raises:
         SweepError: the config has no NeoPixel strip.
@@ -114,6 +117,8 @@ def resize_strip(config_text: str, count: int) -> str:
             **entry.get("scope_rows", {}),
         }:
             entry["enabled"] = False
+    if count > strip["count"]:
+        strip["brightness"] = strip.get("brightness", 1.0) * strip["count"] / count
     strip["count"] = count
     strip["scope_pixels"] = {scope: [0, count]}
     return json.dumps(config, indent=2) + "\n"
@@ -122,15 +127,18 @@ def resize_strip(config_text: str, count: int) -> str:
 class _Boot:
     """What one boot printed: the strip count it built, its frame rates, and how it ended."""
 
-    __slots__ = ("ended", "memory_error", "pixels", "rates")
+    __slots__ = ("ended", "last_line", "memory_error", "pixels", "rates")
 
     def __init__(self, lines: Iterable[str], pin: str) -> None:
         self.rates: dict[str, float] = {}
         self.pixels: int | None = None
         self.memory_error = False
         self.ended = False
+        self.last_line = ""
         built = f" neopixel pin={pin} count="
         for line in lines:
+            if line.strip():
+                self.last_line = line.strip()
             if "MemoryError" in line:
                 self.memory_error = True
             elif line.strip() == END_MARKER:
@@ -157,6 +165,11 @@ def _measure(
         if boot.memory_error:
             sweep.drop(count, "MemoryError")
             return
+        if boot.pixels is None:
+            raise SweepError(
+                f"the boot at {count} px never built its strip; the device's last line: "
+                + boot.last_line
+            )
         if boot.pixels != count:
             raise SweepError(f"the boot at {count} px built {boot.pixels} pixels on {pin}")
         if not boot.ended:
