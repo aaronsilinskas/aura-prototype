@@ -54,9 +54,8 @@ _progress: Final = StateSlot("bench_progress", lambda s: _Progress(), _Progress)
 
 
 class BenchmarkRule(GameRule):
-    """Plays each of ``EFFECTS`` for ``EFFECT_SECONDS`` and prints its frame rate.
+    """Plays each of ``EFFECTS`` for ``EFFECT_SECONDS``, from ``SETTLE_SECONDS`` after boot.
 
-    The first effect starts ``SETTLE_SECONDS`` after boot.
     The first ``WARM_UP_SECONDS`` of each effect are not counted. Each effect
     prints one line, ``BENCH <effect> fps=<frames per second>``, and the last
     is followed by ``END_MARKER``. A frame is one tick, so the rate is the

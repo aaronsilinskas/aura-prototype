@@ -74,7 +74,7 @@ def test_flame_layer_output_matches_the_recorded_flame_for_a_seed() -> None:
     ]  # fmt: skip
 
 
-def test_flame_layer_draws_the_recorded_random_sequence() -> None:
+def test_flame_layer_consumes_the_same_random_draws_as_the_recorded_flame() -> None:
     _run_recorded_flame()
 
     assert random.random() == 0.9300778055490556

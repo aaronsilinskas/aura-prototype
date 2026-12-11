@@ -21,11 +21,20 @@ of ``_ROUNDS`` rounds.
   same sum written inline. ``op.randint`` and ``op.gc_collect`` are per call.
 """
 
+from __future__ import annotations
+
 import gc
 import random
 import time
 
 import microcontroller
+
+TYPE_CHECKING = False
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from effects.effect import EffectPixels
 
 _COUNTS = (24, 60, 120, 250)
 _ROUNDS = 5
@@ -34,22 +43,22 @@ _CELLS = 250
 _SPARKS = 10
 
 
-def _report(name, count, micros):
+def _report(name: str, count: int, micros: float) -> None:
     print("MB", name, "n=" + str(count), "us=" + str(round(micros, 1)))
 
 
-def _best(run, calls):
-    best = None
+def _best(run: Callable[[int], None], calls: int) -> float:
+    best = -1.0
     for _ in range(_ROUNDS):
         start = time.monotonic_ns()
         run(calls)
         took = (time.monotonic_ns() - start) / 1000 / calls
-        if best is None or took < best:
+        if best < 0.0 or took < best:
             best = took
     return best
 
 
-def _bench_effect():
+def _bench_effect() -> None:
     from effects.effect import EffectConfig, PixelBuffer
     from effects.layers.flame_layer import FlameLayer
     from effects.level import EFFECT_TOP_LEVEL
@@ -59,15 +68,16 @@ def _bench_effect():
     for count in _COUNTS:
         random.seed(1)
         pixels = BUILD("fire", EffectConfig(count, {"level": 10}, [])).pixels
+        assert pixels is not None
         output = PixelBuffer(count)
         for _ in range(50):
             pixels.update(_ELAPSED)
 
-        def update(calls, pixels=pixels):
+        def update(calls: int, pixels: EffectPixels = pixels) -> None:
             for _ in range(calls):
                 pixels.update(_ELAPSED)
 
-        def render(calls, pixels=pixels, output=output):
+        def render(calls: int, pixels: EffectPixels = pixels, output: PixelBuffer = output) -> None:
             for _ in range(calls):
                 pixels.render(output)
 
@@ -85,7 +95,9 @@ def _bench_effect():
             layer.update(_ELAPSED)
         inv_count = 1.0 / count
 
-        def sample(calls, layer=layer, count=count, inv_count=inv_count):
+        def sample(
+            calls: int, layer: FlameLayer = layer, count: int = count, inv_count: float = inv_count
+        ) -> None:
             for _ in range(calls):
                 for i in range(count):
                     layer.sample(i * inv_count, count)
@@ -95,24 +107,25 @@ def _bench_effect():
     for seed in range(6):
         random.seed(seed)
         pixels = BUILD("fire", EffectConfig(60, {"level": 10}, [])).pixels
+        assert pixels is not None
         for _ in range(50):
             pixels.update(_ELAPSED)
 
-        def seeded(calls, pixels=pixels):
+        def seeded(calls: int, pixels: EffectPixels = pixels) -> None:
             for _ in range(calls):
                 pixels.update(_ELAPSED)
 
         _report("seed" + str(seed) + ".fire.update", 60, _best(seeded, 20))
 
 
-def _spark_set():
-    sparks = set()
+def _spark_set() -> set[int]:
+    sparks: set[int] = set()
     while len(sparks) < _SPARKS:
         sparks.add(random.randint(0, _CELLS - 1))
     return sparks
 
 
-def _bench_ops():
+def _bench_ops() -> None:
     from effects.value import lerp
 
     sparks = _spark_set()
@@ -121,46 +134,46 @@ def _bench_ops():
         flags[index] = 1
     heat = [0.5] * _CELLS
 
-    def empty(calls):
+    def empty(calls: int) -> None:
         for _ in range(calls):
             for _i in range(_CELLS):
                 pass
 
-    def set_member(calls, sparks=sparks):
+    def set_member(calls: int, sparks: set[int] = sparks) -> None:
         for _ in range(calls):
             for i in range(_CELLS):
                 if i not in sparks:
                     pass
 
-    def flag_member(calls, flags=flags):
+    def flag_member(calls: int, flags: bytearray = flags) -> None:
         for _ in range(calls):
             for i in range(_CELLS):
                 if not flags[i]:
                     pass
 
-    def modulo(calls):
+    def modulo(calls: int) -> None:
         count = _CELLS
         for _ in range(calls):
             for i in range(count):
                 (i + 7) % count
 
-    def plus(calls):
+    def plus(calls: int) -> None:
         for _ in range(calls):
             for i in range(_CELLS):
                 i + 7
 
-    def cool(calls, heat=heat):
+    def cool(calls: int, heat: list[float] = heat) -> None:
         for _ in range(calls):
             for i in range(_CELLS):
                 v = heat[i] - 0.0
                 heat[i] = v if v > 0.0 else 0.0
 
-    def lerp_call(calls, heat=heat):
+    def lerp_call(calls: int, heat: list[float] = heat) -> None:
         for _ in range(calls):
             for i in range(_CELLS):
                 lerp(heat[i], heat[i], 0.5)
 
-    def lerp_inline(calls, heat=heat):
+    def lerp_inline(calls: int, heat: list[float] = heat) -> None:
         for _ in range(calls):
             for i in range(_CELLS):
                 a = heat[i]
@@ -178,11 +191,11 @@ def _bench_ops():
     ):
         _report(name, _CELLS, _best(run, 20))
 
-    def randint(calls):
+    def randint(calls: int) -> None:
         for _ in range(calls):
             random.randint(0, _CELLS - 1)
 
-    def collect(calls):
+    def collect(calls: int) -> None:
         for _ in range(calls):
             gc.collect()
 
@@ -190,7 +203,7 @@ def _bench_ops():
     _report("op.gc_collect", 1, _best(collect, 5))
 
 
-def _main():
+def _main() -> None:
     print("MB start")
     _bench_effect()
     _bench_ops()
@@ -198,10 +211,7 @@ def _main():
 
 
 internal_memory = microcontroller.internal_memory
-if internal_memory is None:
-    _main()
-else:
-    # Stub defect: circuitpython-stubs declares each native __exit__ without the
-    # three exception arguments that `with` passes, which the firmware accepts.
-    with internal_memory:  # type: ignore[call-arg]
-        _main()
+if internal_memory is not None:
+    # Entered for the rest of the run: the board reloads when it ends, so nothing exits.
+    internal_memory.__enter__()
+_main()

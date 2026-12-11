@@ -55,7 +55,7 @@ class FlameLayer(Layer):
 
         self._flame_buffer = [0.0] * self._flame_count
         # The set gives the sparks' order; the flags answer "is this cell a spark?"
-        # far faster than the set does on the device. Both always hold the same cells.
+        # far faster than the set does on the device.
         self._spark_buffer: set[int] = set()
         self._spark_flags = bytearray(self._flame_count)
         for _ in range(spark_count):
