@@ -60,10 +60,10 @@ def _boot_and_tick() -> None:
         hw, read_boot_mapping(), reset=microcontroller.reset, logger=hw_logger
     ).tick
 
-    ticks = 0
+    ticks_since_collect = 0
     while True:
         tick()
-        ticks += 1
-        if ticks == _TICKS_PER_COLLECT:
-            ticks = 0
+        ticks_since_collect += 1
+        if ticks_since_collect == _TICKS_PER_COLLECT:
+            ticks_since_collect = 0
             gc.collect()
