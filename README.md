@@ -25,7 +25,7 @@ Aura is in prototype. This is working code under active development, not a kit.
 - **You can read the code, run the tests, and watch the effects in a terminal**
   without any hardware. See [Try it without hardware](#try-it-without-hardware).
 - **The games are in `packs/scenes/`**, one folder per scene, alongside scenes for
-  testing hardware and browsing effects.
+  testing hardware, browsing effects and measuring the frame rate.
 
 Issues and pull requests are not being sought yet. To hear when there is something
 to build or play, sign up at [mindwidgets.com](https://mindwidgets.com).
@@ -44,7 +44,7 @@ app/          Wires the engine to the hardware and runs a scene on a device
 examples/     Entry points: a desktop terminal demo and the on-device scene runner
 scripts/      Deploy and maintenance scripts that run on the desktop
 electronics/  Circuit board designs (rough sketches only, so far)
-docs/         Domain map and architecture decision records (the glossary is GLOSSARY.md)
+docs/         Domain map, architecture decision records and frame-rate results (the glossary is GLOSSARY.md)
 ```
 
 A few words used throughout the code:

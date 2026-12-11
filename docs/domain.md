@@ -210,6 +210,7 @@ A map of where the major types live. Authoritative term meanings are in [`GLOSSA
 | `plan_deploy` / `DeployPlan` / `CompiledBuild` / `SourceBuild` / `execute_plan` | `scripts/deploy.py` | The **Deploy plan** and its execution; `run_deploy_cli` is the command-line adapter shared by `main` and deploy-watch |
 | `DeployError` | `scripts/deploy.py` | Raised when a deploy is refused or fails |
 | `Toolchain` / `MpyCross` | `scripts/build.py` | Port (ADR-0012) for compiling device modules to `.mpy`; `MpyCross` is the real binary |
+| `run_sweep` / `Sweep` | `scripts/frame_rate_sweep.py` | The frame-rate sweep: boots the `benchmark` scene at each pixel count by resizing the device's `aura-device.json`, which it always puts back; results go in `docs/perf/frame-rate.md` |
 
 ---
 
