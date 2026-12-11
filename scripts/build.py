@@ -53,11 +53,12 @@ class BuildResult:
         self.pruned = pruned
 
 
-def mpy_cross_compile(src: Path, dest: Path) -> None:
+def mpy_cross_compile(src: Path, dest: Path, arch: str | None = None) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
+    native = [f"-march={arch}", "-X", "emit=native"] if arch is not None else []
     try:
         subprocess.run(
-            [_MPY_CROSS_BIN, str(src), "-o", str(dest)],
+            [_MPY_CROSS_BIN, *native, str(src), "-o", str(dest)],
             check=True,
             capture_output=True,
         )
@@ -138,8 +139,12 @@ def validate_mpy_cross_version(mount: Path | None, mpy_cross_bin: str = _MPY_CRO
 class Toolchain:
     """Compiles device modules to ``.mpy`` for one CircuitPython major version."""
 
-    def compile(self, src: Path, dest: Path) -> None:
-        """Compile *src* to *dest*, raising :class:`BuildError` on failure."""
+    def compile(self, src: Path, dest: Path, arch: str | None) -> None:
+        """Compile *src* to *dest*, raising :class:`BuildError` on failure.
+
+        With *arch*, every function compiles to native code for that ``-march``
+        architecture; with ``None``, to bytecode.
+        """
         raise NotImplementedError
 
     def check_version(self, mount: Path | None) -> None:
@@ -154,8 +159,8 @@ class Toolchain:
 class MpyCross(Toolchain):
     """The real CircuitPython ``mpy-cross`` binary."""
 
-    def compile(self, src: Path, dest: Path) -> None:
-        mpy_cross_compile(src, dest)
+    def compile(self, src: Path, dest: Path, arch: str | None) -> None:
+        mpy_cross_compile(src, dest, arch)
 
     def check_version(self, mount: Path | None) -> None:
         validate_mpy_cross_version(mount)
@@ -203,7 +208,7 @@ def _prune_staging(staging_root: Path, produced: set[Path]) -> int:
 def build(
     source_root: Path,
     staging_root: Path,
-    compile: Callable[[Path, Path], None],
+    compile: Callable[[Path, Path, str | None], None],
 ) -> BuildResult:
     """Stage the Ship list's module entries in *staging_root*: compiled as .mpy, raw copied.
 
@@ -241,7 +246,7 @@ def _compile_entry(
     source_root: Path,
     staging_root: Path,
     entry: ShipEntry,
-    compile: Callable[[Path, Path], None],
+    compile: Callable[[Path, Path, str | None], None],
 ) -> bool:
     """Compile *entry* into staging; return False when its staged .mpy is already current."""
     src = source_root / entry.source
@@ -249,7 +254,7 @@ def _compile_entry(
     if _should_skip_compile(src, dest):
         return False
     dest.parent.mkdir(parents=True, exist_ok=True)
-    compile(src, dest)
+    compile(src, dest, entry.arch)
     src_mtime = src.stat().st_mtime
     os.utime(dest, (src_mtime, src_mtime))
     _record_src_hash(src, dest)

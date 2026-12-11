@@ -8,7 +8,7 @@ import pytest
 from scripts.build import BuildError, build
 
 
-def fake_compile(src: Path, dest: Path) -> None:
+def fake_compile(src: Path, dest: Path, arch: str | None) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(f"FAKE_MPY:{src.name}")
 
@@ -150,10 +150,10 @@ def test_compile_failure_raises_build_error(tmp_path: Path) -> None:
     staging = tmp_path / "build"
     target_file = "render.py"
 
-    def failing_compile(src: Path, dest: Path) -> None:
+    def failing_compile(src: Path, dest: Path, arch: str | None) -> None:
         if src.name == target_file:
             raise BuildError(f"mpy-cross failed on {src}: SyntaxError: bad syntax")
-        fake_compile(src, dest)
+        fake_compile(src, dest, arch)
 
     with pytest.raises(BuildError) as exc_info:
         build(source_root=source, staging_root=staging, compile=failing_compile)
@@ -169,11 +169,11 @@ def test_compile_failure_leaves_no_partial_staging_tree(tmp_path: Path) -> None:
     staging = tmp_path / "build"
     compiled: list[str] = []
 
-    def first_fails_compile(src: Path, dest: Path) -> None:
+    def first_fails_compile(src: Path, dest: Path, arch: str | None) -> None:
         if not compiled:
             compiled.append(src.name)
             raise BuildError(f"mpy-cross failed on {src}: error")
-        fake_compile(src, dest)
+        fake_compile(src, dest, arch)
 
     with pytest.raises(BuildError):
         build(source_root=source, staging_root=staging, compile=first_fails_compile)
@@ -211,9 +211,9 @@ def test_unchanged_module_is_skipped_on_second_build(tmp_path: Path) -> None:
     staging = tmp_path / "build"
     compile_calls: list[str] = []
 
-    def tracking_compile(src: Path, dest: Path) -> None:
+    def tracking_compile(src: Path, dest: Path, arch: str | None) -> None:
         compile_calls.append(src.name)
-        fake_compile(src, dest)
+        fake_compile(src, dest, arch)
 
     build(source_root=source, staging_root=staging, compile=tracking_compile)
     compile_calls.clear()
@@ -233,9 +233,9 @@ def test_changed_module_is_recompiled_on_second_build(tmp_path: Path) -> None:
     staging = tmp_path / "build"
     compile_calls: list[str] = []
 
-    def tracking_compile(src: Path, dest: Path) -> None:
+    def tracking_compile(src: Path, dest: Path, arch: str | None) -> None:
         compile_calls.append(src.name)
-        fake_compile(src, dest)
+        fake_compile(src, dest, arch)
 
     build(source_root=source, staging_root=staging, compile=tracking_compile)
     compile_calls.clear()
@@ -258,9 +258,9 @@ def test_only_changed_module_is_recompiled_not_unchanged_sibling(tmp_path: Path)
     staging = tmp_path / "build"
     compile_calls: list[str] = []
 
-    def tracking_compile(src: Path, dest: Path) -> None:
+    def tracking_compile(src: Path, dest: Path, arch: str | None) -> None:
         compile_calls.append(src.name)
-        fake_compile(src, dest)
+        fake_compile(src, dest, arch)
 
     build(source_root=source, staging_root=staging, compile=tracking_compile)
     compile_calls.clear()
@@ -324,9 +324,9 @@ def test_skip_decision_uses_content_hash_not_mtime(tmp_path: Path) -> None:
     staging = tmp_path / "build"
     compile_calls: list[str] = []
 
-    def tracking_compile(src: Path, dest: Path) -> None:
+    def tracking_compile(src: Path, dest: Path, arch: str | None) -> None:
         compile_calls.append(src.name)
-        fake_compile(src, dest)
+        fake_compile(src, dest, arch)
 
     build(source_root=source, staging_root=staging, compile=tracking_compile)
     compile_calls.clear()
@@ -353,9 +353,9 @@ def test_module_with_identical_content_is_skipped_even_when_mtime_advances(
     staging = tmp_path / "build"
     compile_calls: list[str] = []
 
-    def tracking_compile(src: Path, dest: Path) -> None:
+    def tracking_compile(src: Path, dest: Path, arch: str | None) -> None:
         compile_calls.append(src.name)
-        fake_compile(src, dest)
+        fake_compile(src, dest, arch)
 
     build(source_root=source, staging_root=staging, compile=tracking_compile)
     compile_calls.clear()
@@ -378,9 +378,9 @@ def test_first_build_compiles_all_modules_with_no_prior_staging_tree(tmp_path: P
     staging = tmp_path / "build"
     compile_calls: list[str] = []
 
-    def tracking_compile(src: Path, dest: Path) -> None:
+    def tracking_compile(src: Path, dest: Path, arch: str | None) -> None:
         compile_calls.append(src.name)
-        fake_compile(src, dest)
+        fake_compile(src, dest, arch)
 
     result = build(source_root=source, staging_root=staging, compile=tracking_compile)
 
@@ -427,3 +427,24 @@ def test_board_boot_py_is_not_staged(tmp_path: Path) -> None:
     build(source_root=source, staging_root=staging, compile=fake_compile)
 
     assert not any(path.is_file() for path in staging.rglob("*"))
+
+
+def test_module_under_a_native_path_is_compiled_for_its_architecture(tmp_path: Path) -> None:
+    source = tmp_path / "source"
+    (source / "effects" / "layers").mkdir(parents=True)
+    (source / "effects" / "layers" / "sparkle_layer.py").write_text("# sparkle")
+    (source / "engine").mkdir()
+    (source / "engine" / "timer.py").write_text("# timer")
+    staging = tmp_path / "staging"
+    archs: dict[str, str | None] = {}
+
+    def tracking_compile(src: Path, dest: Path, arch: str | None) -> None:
+        archs[dest.relative_to(staging).as_posix()] = arch
+        fake_compile(src, dest, arch)
+
+    build(source_root=source, staging_root=staging, compile=tracking_compile)
+
+    assert archs == {
+        "effects/layers/sparkle_layer.armv7emsp.mpy": "armv7emsp",
+        "engine/timer.mpy": None,
+    }

@@ -19,7 +19,7 @@ class FakeToolchain(Toolchain):
         self.compiled: list[Path] = []
         self.failed: list[Path] = []
 
-    def compile(self, src: Path, dest: Path) -> None:
+    def compile(self, src: Path, dest: Path, arch: str | None) -> None:
         if len(self.failed) < self._failing_compiles:
             self.failed.append(src)
             raise BuildError(f"mpy-cross failed on {src}: SyntaxError: oops")

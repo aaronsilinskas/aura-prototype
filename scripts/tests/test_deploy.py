@@ -840,6 +840,23 @@ def test_deploy_ships_mpy_not_py_for_compiled_modules(tmp_path: Path) -> None:
     assert not (mount / "effects" / "render.py").exists()
 
 
+def test_deploy_replaces_a_native_modules_bytecode_mpy_with_its_architecture_mpy(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "source"
+    (source / "effects" / "layers").mkdir(parents=True)
+    (source / "effects" / "layers" / "pulse_layer.py").write_text("# pulse")
+    mount = tmp_path / "mount"
+    (mount / "effects" / "layers").mkdir(parents=True)
+    (mount / "effects" / "layers" / "pulse_layer.mpy").write_text("old bytecode")
+
+    plan_and_execute(None, mount, source_root=source)
+
+    assert sorted(p.name for p in (mount / "effects" / "layers").iterdir()) == [
+        "pulse_layer.armv7emsp.mpy"
+    ]
+
+
 def test_deploy_ships_data_files_raw(tmp_path: Path) -> None:
     source = tmp_path / "source"
     source.mkdir()
