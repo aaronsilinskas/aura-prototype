@@ -30,6 +30,20 @@ _EXCLUDED_FILE_NAMES: Final = frozenset({"conftest.py"})
 # path, not name, so a shipped package that shares either name still ships.
 _TEST_ONLY_PATHS: Final = (Path("app/simulation"), Path("hardware/simulated"))
 
+# The native ``.mpy`` architecture of the RP2350's ARM cores, as
+# ``microcontroller.cpu.architecture`` reports it and ``mpy-cross -march`` takes it.
+# CircuitPython 11 imports ``foo.<arch>.mpy`` before ``foo.mpy``, and refuses one
+# built for another architecture.
+NATIVE_ARCH: Final = "armv7emsp"
+
+# Repo-relative paths whose modules ship as native code for NATIVE_ARCH rather
+# than bytecode: the effects and the engine that runs them, measured in
+# docs/perf/frame-rate.md.
+NATIVE_PATHS: Final = (
+    Path("effects"),
+    Path("engine/effects"),
+)
+
 _COMPILED_SUFFIX: Final = ".py"
 _COMPILED_TARGET_SUFFIX: Final = ".mpy"
 _RAW_SUFFIXES: Final = frozenset({".json", ".txt", ".wav"})
@@ -42,11 +56,13 @@ class ShipEntry(NamedTuple):
     device: Path
     """Where the file lands on a compiled deploy: the ``.mpy`` path when compiled."""
     compiled: bool
+    arch: str | None = None
+    """The architecture the module compiles to native code for; ``None`` for bytecode."""
 
     @property
     def source_device(self) -> Path:
         """Where the file lands when deployed as source, compiling nothing."""
-        return self.device.with_suffix(_COMPILED_SUFFIX) if self.compiled else self.device
+        return self.source if self.compiled else self.device
 
 
 class ShipList(NamedTuple):
@@ -120,5 +136,8 @@ def _ships(rel: Path) -> bool:
 
 def _module_entry(rel: Path) -> ShipEntry:
     if rel.suffix == _COMPILED_SUFFIX:
+        if any(rel.is_relative_to(path) for path in NATIVE_PATHS):
+            native = rel.with_suffix(f".{NATIVE_ARCH}{_COMPILED_TARGET_SUFFIX}")
+            return ShipEntry(rel, native, compiled=True, arch=NATIVE_ARCH)
         return ShipEntry(rel, rel.with_suffix(_COMPILED_TARGET_SUFFIX), compiled=True)
     return ShipEntry(rel, rel, compiled=False)

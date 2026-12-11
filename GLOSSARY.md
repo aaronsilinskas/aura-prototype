@@ -490,7 +490,7 @@ The idle period between two IR shots, seen by the receiver as one over-long spac
 _Avoid_: trying to "re-arm" or salvage a pulse from an overlapping frame (recognise the gap and start the next frame clean)
 
 ### Ship list
-The one answer to which repo files go on a device and where each lands: the device modules, their data files and the board's `boot.py`. It never includes tests, the **Simulation test harness** or the **Simulated device**.
+The one answer to which repo files go on a device and where each lands: the device modules, their data files and the board's `boot.py`. It also says which modules ship as native code (`foo.armv7emsp.mpy`) rather than bytecode. It never includes tests, the **Simulation test harness** or the **Simulated device**.
 _Avoid_: "manifest" for it (a **Pack manifest** is `effects.json`/`rules.json`)
 
 ### Deploy plan
