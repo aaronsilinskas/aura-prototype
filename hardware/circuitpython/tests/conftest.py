@@ -2,6 +2,7 @@
 
 import sys
 import types
+from typing import ClassVar
 
 
 def _fake_module(name: str, **attrs: object) -> types.ModuleType:
@@ -85,4 +86,35 @@ sys.modules.setdefault("sdcardio", _fake_module("sdcardio", SDCard=type("SDCard"
 sys.modules.setdefault(
     "storage",
     _fake_module("storage", VfsFat=type("VfsFat", (), {}), mount=lambda *args, **kwargs: None),
+)
+
+
+class FakePixelBuf:
+    """``adafruit_pixelbuf.PixelBuf``: ``show()`` transmits header, pixel bytes and trailer.
+
+    ``built`` holds the arguments the last one was constructed with.
+    """
+
+    built: ClassVar[dict[str, object]] = {}
+
+    def __init__(
+        self, n: int, *, byteorder: str, header: bytes, trailer: bytes, **kwargs: object
+    ) -> None:
+        FakePixelBuf.built = {"n": n, "byteorder": byteorder, **kwargs}
+        self._header = header
+        self._trailer = trailer
+        self._pixel_bytes = bytearray(n * len(byteorder))
+
+    def __setitem__(self, index: int, color: int) -> None:
+        pass
+
+    def show(self) -> None:
+        self._transmit(bytearray(self._header) + self._pixel_bytes + bytearray(self._trailer))
+
+    def _transmit(self, buffer: bytearray) -> None:
+        raise NotImplementedError
+
+
+sys.modules.setdefault(
+    "adafruit_pixelbuf", _fake_module("adafruit_pixelbuf", PixelBuf=FakePixelBuf)
 )
