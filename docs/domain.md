@@ -184,7 +184,7 @@ A map of where the major types live. Authoritative term meanings are in [`GLOSSA
 | `VoiceSink` | `hardware/shared/voice_pool.py` | Port `VoicePool` drives audio hardware through |
 | `AudioEffectOutput` | `hardware/circuitpython/audio_output.py` | Live I2S audio `EffectOutput` and `VoiceSink`; plays each event's **Resolved clip** |
 | `Drv2605EffectOutput` | `hardware/circuitpython/drv2605_output.py` | Live haptic `EffectOutput` on every scope; ignores loudness, as the DRV2605L has no volume control |
-| `NeoPixelEffectOutput` | `hardware/circuitpython/neopixel_output.py` | Live `EffectOutput` for one NeoPixel strip, split into **Segments** |
+| `NeoPixelEffectOutput` | `hardware/circuitpython/neopixel_output.py` | Live `EffectOutput` for one NeoPixel strip, split into **Segments** ; its strip driver is `PioNeoPixel` on RP2040/RP2350 (`pio_neopixel.py`: one PIO state machine per strip, fed double-buffered frames by DMA, so `show()` doesn't block), the stock `neopixel` driver elsewhere |
 | `PolledSensor` | `hardware/shared/polled_sensor.py` | The **PolledSensor** |
 | `HardwareNetworkControls` | `hardware/shared/network_controls.py` | Concrete, send-only `NetworkControls` adapter |
 | `InfraredTransceiver` | `hardware/shared/ir_transceiver.py` | Board-free owner of a device's whole IR subsystem (transmitters, receiver, **IR transmit gate**), exposed as `DeviceHardware.ir` |

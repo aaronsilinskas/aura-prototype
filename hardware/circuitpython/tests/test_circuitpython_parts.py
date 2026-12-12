@@ -29,6 +29,7 @@ from engine.events import EffectEvent
 from engine.state import EffectReceipt
 from hardware.circuitpython.circuitpython_parts import CircuitPythonParts, SdCardMountError
 from hardware.circuitpython.pio_pulse_reader import pulse_word
+from hardware.circuitpython.tests.conftest import FakePixelBuf
 from hardware.shared.device_config import (
     AudioConfig,
     I2CDeviceConfig,
@@ -859,22 +860,6 @@ class _FakeStateMachine:
         self.read_loop = loop
 
 
-class _FakePixelBuf:
-    """``adafruit_pixelbuf.PixelBuf``: ``show()`` transmits header, pixel bytes and trailer."""
-
-    def __init__(self, n: int, **kwargs: object) -> None:
-        self.kwargs = kwargs
-        self.pixel_bytes = bytearray(n * len(cast("str", kwargs["byteorder"])))
-
-    def __setitem__(self, index: int, color: int) -> None:
-        pass
-
-    def show(self) -> None:
-        header = cast("bytes", self.kwargs["header"])
-        trailer = cast("bytes", self.kwargs["trailer"])
-        self._transmit(bytearray(header) + self.pixel_bytes + bytearray(trailer))  # type: ignore[attr-defined]
-
-
 @pytest.fixture
 def pulseout(monkeypatch: pytest.MonkeyPatch) -> None:
     """Fake ``pulseio.PulseOut`` on silicon without PIO (``rp2pio`` unimportable)."""
@@ -890,8 +875,6 @@ def pio(monkeypatch: pytest.MonkeyPatch) -> None:
     _install_library(monkeypatch, "rp2pio", StateMachine=_FakeStateMachine)
     program = lambda source: SimpleNamespace(assembled=source, pio_kwargs={})  # noqa: E731
     _install_library(monkeypatch, "adafruit_pioasm", Program=program)
-    _install_library(monkeypatch, "adafruit_pixelbuf", PixelBuf=_FakePixelBuf)
-    monkeypatch.delitem(sys.modules, "hardware.circuitpython.pio_neopixel", raising=False)
 
 
 def test_ir_reader_on_pio_silicon_times_pulses_in_a_state_machine_on_its_pin(pio: None) -> None:
@@ -929,12 +912,17 @@ def test_neopixel_strip_on_pio_silicon_clocks_its_frames_out_of_a_state_machine_
 def test_neopixel_strip_on_pio_silicon_keeps_its_order_and_brightness_and_never_auto_writes(
     pio: None,
 ) -> None:
-    output = CircuitPythonParts(_board("D5")).neopixel_strip(
+    CircuitPythonParts(_board("D5")).neopixel_strip(
         _strip({"personal": range(0, 10)}), PinRef("D5", "pixels[0].pin")
     )
 
-    kwargs = output._strip.kwargs  # type: ignore[attr-defined]
-    assert (kwargs["byteorder"], kwargs["brightness"], kwargs["auto_write"]) == ("GRB", 0.25, False)
+    built = FakePixelBuf.built
+    assert (built["n"], built["byteorder"], built["brightness"], built["auto_write"]) == (
+        10,
+        "GRB",
+        0.25,
+        False,
+    )
 
 
 def test_ir_writer_on_silicon_without_pio_reports_the_pulseio_kind(pulseout: None) -> None:

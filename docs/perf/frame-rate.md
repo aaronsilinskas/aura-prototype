@@ -47,6 +47,48 @@ Reopen this if the device comes to hold a large read-only table loaded from a fi
 
 Each measured build adds a section, newest first, headed with the board, firmware version, commit and build mode.
 
+## Pimoroni Pico Plus 2 (RP2350B), CircuitPython 11.0.0, ad570a75, native .mpy for effects, internal SRAM, 30 s settle, PIO IR reader, collect every 30 ticks, DMA NeoPixel output
+
+Measured 2026-12-12 on the same board, `aura-device.json` and libraries as the section below, IR on. The one change (#1519): on RP2040/RP2350 each NeoPixel strip is driven by `PioNeoPixel` (`hardware/circuitpython/pio_neopixel.py`), whose `show()` copies the frame into one of two buffers, queues it to the strip's own PIO state machine with `background_write`, and returns. Other boards keep the stock `neopixel` driver. Verdict: keep it.
+
+The control is `main` before this change (78869807, the section below's build), run again in the same session. Every run is 2 boots. The **real layout** is the board's own `aura-device.json`: 75 pixels on `GP16` and 24 on `GP17`, so the benchmark plays on 15 pixels of the first strip while both strips are shown every tick. The sweep rows resize the first strip; the 24-pixel `GP17` strip stays, so they show that many pixels plus 24.
+
+**Measured first: what `show()` cost.** A throwaway build, not committed, timed every strip's `show()` in the control build:
+
+| Layout | `show()` per tick, both strips | Share of the tick |
+|---|---:|---:|
+| Real layout (75 + 24 px) | 4.2-4.5 ms | 26-31% |
+| 24 + 24 px | 2.4-2.7 ms | 16-20% |
+| 60 + 24 px | 3.8-4.0 ms | 14-21% |
+| 250 + 24 px | 9.5 ms | 11-19% |
+
+That is well over the 5% of a frame on the real layout that #1519 set as the bar for building, so it was built. The stock driver costs more than the 30 µs a pixel its data takes: CircuitPython's RP2 `neopixel_write` builds a state machine for each write, waits for the TX FIFO to drain, and holds the next write back until two of its 1/1024 s ticks have passed (1-2 ms), so the second strip of a tick waits out that gap.
+
+**After.** Both strips' `show()` together take 190-260 µs on the real layout when the previous frame has finished, and allocate nothing; a tick waits only if it asks for a frame before the strip has taken the one before last. Two shows called back to back take 2.6 ms, the 75-pixel strip's frame plus its reset gap. The board booted with its three IR receivers, three emitters, I2S audio and both strips each holding a state machine, with no error.
+
+| Effect | Pixels | Control | This build | Spread, this build (min-max) | Change |
+|---|---:|---:|---:|---:|---:|
+| fire | real layout | 71.4 | 104.9 | 104.9-104.9 | +47% |
+| fire | 24 | 82.9 | 102.7 | 102.7-102.7 | +24% |
+| fire | 60 | 55.6 | 68.0 | 68.0-68.0 | +22% |
+| fire | 250 | 20.4 | 25.2 | 25.2-25.2 | +24% |
+| dark | real layout | 69.7 | 97.7 | 97.2-98.2 | +40% |
+| dark | 24 | 72.2 | 88.8 | 87.8-89.9 | +23% |
+| dark | 60 | 46.0 | 55.8 | 55.4-56.1 | +21% |
+| dark | 250 | 16.0 | 18.9 | 18.6-19.1 | +18% |
+| lightning | real layout | 63.2 | 83.8 | 83.6-83.9 | +33% |
+| lightning | 24 | 62.6 | 74.1 | 73.4-74.8 | +18% |
+| lightning | 60 | 37.9 | 42.7 | 42.6-42.7 | +13% |
+| lightning | 250 | 12.4 | 13.7 | 13.7-13.7 | +10% |
+| time | real layout | 67.4 | 92.6 | 92.5-92.6 | +37% |
+| time | 24 | 69.5 | 83.8 | 83.8-83.9 | +21% |
+| time | 60 | 43.4 | 51.2 | 51.2-51.2 | +18% |
+| time | 250 | 14.9 | 17.0 | 17.0-17.0 | +14% |
+
+The control's spread was at most 1.0 FPS on any row. Only 24, 60 and 250 pixels and the real layout were run, so the max isn't remeasured.
+
+**Not measured on the board: the waveform.** There is no logic analyser on the measuring host. A PIO emulator ran the program on two frames queued back to back and decoded both bit for bit, with highs of 250 ns for a 0 and 875 ns for a 1, a 1.25 µs bit and a 386 µs low gap between the frames. The visual check is `examples/hardware/neopixel_glitch_check.py`: each strip's first quarter black, the rest one colour, rewritten every loop under load. A frame that latched early would flash in the black section on slow-motion video.
+
 ## Pimoroni Pico Plus 2 (RP2350B), CircuitPython 11.0.0, 000812fd, native .mpy for effects, internal SRAM, 30 s settle, PIO IR reader, collect every 30 ticks
 
 Measured 2026-12-12 on the same board, `aura-device.json` and libraries as the section below. The one change: `app/run_scene.py` calls `gc.collect()` once every 30 ticks instead of after every tick. Verdict: keep it.

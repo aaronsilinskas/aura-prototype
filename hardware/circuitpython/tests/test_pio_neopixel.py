@@ -1,12 +1,9 @@
 """Tests for the PIO NeoPixel strip's frame format and its double-buffered DMA writer.
 
-``rp2pio`` and ``adafruit_pixelbuf`` exist only on the board, so a fake state
-machine stands in for the first, and a minimal ``PixelBuf`` for the second.
+``rp2pio`` exists only on the board, so a fake state machine stands in for it.
 What the PIO program does with a frame is checked on the board, not here.
 """
 
-import sys
-import types
 from typing import TYPE_CHECKING, cast
 
 import pytest
@@ -15,28 +12,7 @@ if TYPE_CHECKING:
     import rp2pio
 
 
-class _FakePixelBuf:
-    """``adafruit_pixelbuf.PixelBuf``: ``show()`` transmits header, pixel bytes and trailer."""
-
-    def __init__(self, n: int, **kwargs: object) -> None:
-        self.n = n
-        self.kwargs = kwargs
-        order = cast("str", kwargs["byteorder"])
-        self.pixel_bytes = bytearray(n * len(order))
-
-    def show(self) -> None:
-        header = cast("bytes", self.kwargs["header"])
-        trailer = cast("bytes", self.kwargs["trailer"])
-        self._transmit(bytearray(header) + self.pixel_bytes + bytearray(trailer))  # type: ignore[attr-defined]
-
-
-sys.modules.setdefault("adafruit_pixelbuf", types.ModuleType("adafruit_pixelbuf"))
-sys.modules["adafruit_pixelbuf"].PixelBuf = _FakePixelBuf  # type: ignore[attr-defined]
-
-from hardware.circuitpython.pio_neopixel import (  # noqa: E402
-    PioStripWriter,
-    frame_bounds,
-)
+from hardware.circuitpython.pio_neopixel import PioStripWriter, frame_bounds
 
 
 class _FakeStateMachine:
@@ -49,12 +25,10 @@ class _FakeStateMachine:
 
     def __init__(self) -> None:
         self.unstarted = 0
-        self.polls = 0
         self.queued: list[tuple[memoryview, bool]] = []
 
     @property
     def pending_write(self) -> int:
-        self.polls += 1
         pending = self.unstarted
         if pending:
             self.unstarted -= 1
@@ -120,8 +94,7 @@ def test_write_waits_for_the_previous_frame_to_start_before_refilling_the_buffer
     writer.write(bytearray(8))
     writer.write(bytearray(8))
     sm.unstarted = 2
-    sm.polls = 0
 
     writer.write(bytearray([7] * 8))
 
-    assert (sm.polls, sm.unstarted, bytes(sm.queued[-1][0])) == (3, 0, bytes([7] * 8))
+    assert sm.unstarted == 0

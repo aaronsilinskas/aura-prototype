@@ -14,6 +14,13 @@ word. ``PixelBuf`` builds the header and padding itself, as the ``header`` and
 ``trailer`` it sends with every frame (see :func:`frame_bounds`). The PIO
 program clocks out exactly that many bits, then holds the line low for the
 reset gap that latches the frame, so frames queued back to back stay apart.
+
+PIO budget
+----------
+Each strip holds one state machine for the whole boot, and the program takes
+11 of a PIO block's 32 instruction slots, shared by every strip in that block.
+The stock driver isn't a fallback when none is free: on RP2040/RP2350 its
+``show()`` claims a state machine of its own for each write.
 """
 
 from __future__ import annotations
@@ -36,11 +43,10 @@ _SM_HZ: Final = 8_000_000
 _WORD_BYTES: Final = 4
 
 # One bit is 10 clocks: low for 3 (`out`), high for 2 (`jmp !x`), then high
-# for 5 more for a one or low for 5 for a zero. After the frame's last bit the
-# line stays low for 6 x 32 x 16 clocks, about 385 µs: longer than the 280 µs
-# reset the newest WS2812B parts need, so the frame latches before the next
-# frame's first bit. With autopull on, the `pull block` that starts a frame is
-# a fence: if the header was already autopulled it does nothing.
+# for 5 more for a one or low for 5 for a zero. The latch loop holds the line
+# low for 6 x 32 x 16 clocks, about 385 µs, longer than the 280 µs reset the
+# newest WS2812B parts need. With autopull on, the `pull block` that starts a
+# frame is a fence: if the header was already autopulled it does nothing.
 _PIO_SOURCE: Final = """
 .program aura_neopixel
 .side_set 1
@@ -66,10 +72,8 @@ latch_inner:
 def frame_bounds(pixel_bytes: int) -> tuple[bytes, bytes]:
     """Return the header and trailer that wrap *pixel_bytes* bytes of pixels into one frame.
 
-    The header is the frame's bit count minus one, big-endian, because the
-    words are byte-swapped on their way to the state machine so it reads the
-    pixel bytes in order. The trailer pads the frame to whole words; the state
-    machine never sends it.
+    The header is big-endian because each word is byte-swapped on its way to
+    the state machine, which then reads the pixel bytes in order.
     """
     bits = pixel_bytes * 8 - 1
     header = bytes(((bits >> 24) & 0xFF, (bits >> 16) & 0xFF, (bits >> 8) & 0xFF, bits & 0xFF))
@@ -141,6 +145,8 @@ class PioNeoPixel(adafruit_pixelbuf.PixelBuf):
     Takes the stock ``neopixel.NeoPixel`` arguments it is used with, and never
     writes on assignment (``auto_write`` is off).
     """
+
+    __slots__ = ("_writer",)
 
     def __init__(
         self, pin: microcontroller.Pin, n: int, *, pixel_order: str, brightness: float
