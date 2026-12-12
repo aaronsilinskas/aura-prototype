@@ -839,22 +839,40 @@ class _FakeStateMachine:
         /,
         *,
         first_set_pin: object = None,
+        first_sideset_pin: object = None,
         first_in_pin: object = None,
         jmp_pin: object = None,
         **_kwargs: object,
     ) -> None:
-        self.pin = first_set_pin
+        self.pin = first_set_pin or first_sideset_pin
         self.in_pins = (first_in_pin, jmp_pin)
         self.writing = False
+        self.pending_write = 0
         self.written: list[object] = []
         self.read_loop: array[int] | None = None
         _FakeStateMachine.built.append(self)
 
-    def background_write(self, buffer: object) -> None:
+    def background_write(self, buffer: object, *, swap: bool = False) -> None:
         self.written.append(buffer)
 
     def background_read(self, *, loop: array[int]) -> None:
         self.read_loop = loop
+
+
+class _FakePixelBuf:
+    """``adafruit_pixelbuf.PixelBuf``: ``show()`` transmits header, pixel bytes and trailer."""
+
+    def __init__(self, n: int, **kwargs: object) -> None:
+        self.kwargs = kwargs
+        self.pixel_bytes = bytearray(n * len(cast("str", kwargs["byteorder"])))
+
+    def __setitem__(self, index: int, color: int) -> None:
+        pass
+
+    def show(self) -> None:
+        header = cast("bytes", self.kwargs["header"])
+        trailer = cast("bytes", self.kwargs["trailer"])
+        self._transmit(bytearray(header) + self.pixel_bytes + bytearray(trailer))  # type: ignore[attr-defined]
 
 
 @pytest.fixture
@@ -872,6 +890,8 @@ def pio(monkeypatch: pytest.MonkeyPatch) -> None:
     _install_library(monkeypatch, "rp2pio", StateMachine=_FakeStateMachine)
     program = lambda source: SimpleNamespace(assembled=source, pio_kwargs={})  # noqa: E731
     _install_library(monkeypatch, "adafruit_pioasm", Program=program)
+    _install_library(monkeypatch, "adafruit_pixelbuf", PixelBuf=_FakePixelBuf)
+    monkeypatch.delitem(sys.modules, "hardware.circuitpython.pio_neopixel", raising=False)
 
 
 def test_ir_reader_on_pio_silicon_times_pulses_in_a_state_machine_on_its_pin(pio: None) -> None:
@@ -891,6 +911,30 @@ def test_ir_reader_on_pio_silicon_reads_the_pulses_its_state_machine_timed(pio: 
     received = [reader.read_pulse() for _ in range(2)]
 
     assert received == [4000, None]  # the word format is test_pio_pulse_reader's
+
+
+def test_neopixel_strip_on_pio_silicon_clocks_its_frames_out_of_a_state_machine_on_its_pin(
+    pio: None,
+) -> None:
+    board = _board("D5")
+
+    output = CircuitPythonParts(board).neopixel_strip(
+        _strip({"personal": range(0, 10)}), PinRef("D5", "pixels[0].pin")
+    )
+    output.flush()
+
+    assert [(sm.pin, len(sm.written)) for sm in _FakeStateMachine.built] == [(board.D5, 1)]
+
+
+def test_neopixel_strip_on_pio_silicon_keeps_its_order_and_brightness_and_never_auto_writes(
+    pio: None,
+) -> None:
+    output = CircuitPythonParts(_board("D5")).neopixel_strip(
+        _strip({"personal": range(0, 10)}), PinRef("D5", "pixels[0].pin")
+    )
+
+    kwargs = output._strip.kwargs  # type: ignore[attr-defined]
+    assert (kwargs["byteorder"], kwargs["brightness"], kwargs["auto_write"]) == ("GRB", 0.25, False)
 
 
 def test_ir_writer_on_silicon_without_pio_reports_the_pulseio_kind(pulseout: None) -> None:
@@ -1105,7 +1149,7 @@ def test_storage_whose_card_fails_to_mount_raises_sd_card_mount_error_naming_cs_
 
 _OPTIONAL_PARTS = {
     "matrix_pixels": ("adafruit_is31fl3741", "adafruit_is31fl3741.adafruit_rgbmatrixqt"),
-    "neopixel_strip": ("neopixel",),
+    "neopixel_strip": ("neopixel", "rp2pio"),
     "accelerometer": ("adafruit_lis3dh",),
     "magnetometer": ("adafruit_mmc56x3",),
     "haptic_output": ("adafruit_drv2605",),

@@ -9,7 +9,7 @@ from engine.state import ScopeValue
 TYPE_CHECKING = False
 
 if TYPE_CHECKING:
-    import neopixel
+    from adafruit_pixelbuf import PixelBuf
 
 __all__ = ["NeoPixelEffectOutput"]
 
@@ -18,7 +18,7 @@ class NeoPixelEffectOutput(EffectOutput):
     """Routes scope-keyed pixel writes to the correct offset within a physical NeoPixel strip.
 
     Per-strip brightness is a hardware-init concern applied to the
-    ``neopixel.NeoPixel`` object at construction (the library scales it at
+    strip's ``PixelBuf`` at construction (the library scales it at
     ``show()``) — this output holds no brightness of its own and does no
     brightness or layer-compositing math; ``update_pixels`` receives one
     already-composed buffer from the active ``MergeStrategy`` and writes it
@@ -38,7 +38,7 @@ class NeoPixelEffectOutput(EffectOutput):
 
     def __init__(
         self,
-        strip: neopixel.NeoPixel,
+        strip: PixelBuf,
         scope_pixels: dict[str, range],
     ) -> None:
         if not scope_pixels:
