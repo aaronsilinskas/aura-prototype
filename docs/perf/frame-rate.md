@@ -47,6 +47,51 @@ Reopen this if the device comes to hold a large read-only table loaded from a fi
 
 Each measured build adds a section, newest first, headed with the board, firmware version, commit and build mode.
 
+## Pimoroni Pico Plus 2 (RP2350B), CircuitPython 11.0.0, spike on 700616d7, per-frame layers, merge fast path, slice copy, sparkle scatter
+
+Measured 2026-12-13 on the same board, `aura-device.json` and libraries as the section below, IR on. This is a throwaway spike for #1518, not a merged build: it measures which parts of a per-frame effects API pay, before the API is designed. Four changes were measured one at a time, each on top of the one before:
+
+1. **Per-frame layers.** A layer writes or adds a whole frame of intensities into a float list that the renderer owns (`fill`, `add_to`). The renderer then maps that list through the palette's table in one loop. By default these methods call `sample` once a pixel. `FlameLayer` and lightning's bolt override them. A second build moved the bolt out of the pack, so it compiles native.
+2. **Merge fast path.** At brightness 1.0, `SplitMerge` leaves the first part where it is and copies list to list, rather than scaling every pixel by 1.0.
+3. **Slice copy.** `NeoPixelEffectOutput` writes each segment to the strip with one slice assignment.
+4. **Sparkle scatter.** `SparkleLayer` adds each lit sparkle to the pixels within one pixel of it, rather than every pixel scanning every sparkle.
+
+The builds are commits on a throwaway local spike branch: `bbfc1524`, `0175eb8e` (bolt native), `ffe1375e`, `317dd519` and `958bc577`. The timed builds below are `0ee4e785` (control) and `64b65c4d` (all four).
+
+Each change renders the same frames as `main`, bit for bit. A host script rendered every benchmark effect for 300 frames at three levels and three counts, and compared the hashes. The control is `main` (700616d7), run before and after the steps in the same session. Its two runs agree within 1.9% on every row. Every run is 2 boots, at 24, 60 and 250 pixels.
+
+| Effect | Pixels | Control | Per-frame layers | Bolt native | Merge fast path | Slice copy | Sparkle scatter | Change, all four |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| fire | 24 | 102.2 | 107.7 | 107.3 | 119.9 | 127.8 | 127.7 | +25% |
+| fire | 60 | 68.5 | 75.0 | 75.0 | 90.5 | 99.1 | 99.1 | +45% |
+| fire | 250 | 25.2 | 29.1 | 29.1 | 40.3 | 47.0 | 47.0 | +86% |
+| dark | 24 | 88.7 | 90.3 | 89.8 | 99.2 | 105.0 | 142.2 | +60% |
+| dark | 60 | 56.4 | 57.0 | 57.6 | 67.0 | 73.0 | 135.9 | +141% |
+| dark | 250 | 18.7 | 19.9 | 19.7 | 23.6 | 27.9 | 112.2 | +500% |
+| lightning | 24 | 73.7 | 97.1 | 100.6 | 112.0 | 119.1 | 118.2 | +60% |
+| lightning | 60 | 43.7 | 67.8 | 72.7 | 87.1 | 95.7 | 95.7 | +119% |
+| lightning | 250 | 13.6 | 26.5 | 29.1 | 41.5 | 48.2 | 49.2 | +262% |
+| time | 24 | 83.2 | 83.6 | 83.3 | 90.7 | 95.5 | 95.5 | +15% |
+| time | 60 | 51.6 | 52.0 | 51.7 | 58.7 | 62.5 | 62.6 | +21% |
+| time | 250 | 17.0 | 17.2 | 17.0 | 20.4 | 22.2 | 22.2 | +31% |
+
+**Where the time went.** A throwaway build timed each stage of `EffectManager.update` at 60 pixels:
+
+| Stage, µs per tick | fire, control | fire, all four | dark, control | dark, all four |
+|---|---:|---:|---:|---:|
+| Effect `update` | 1914 | 1930 | 226 | 224 |
+| Render | 3336 | 1979 | 8355 | 954 |
+| Merge | 2420 | 137 | 2427 | 123 |
+| Copy to the strips | 1308 | 337 | 1306 | 331 |
+| Show, both strips | 441 | 435 | 435 | 429 |
+
+- **The merge cost more than fire's render did after the change.** Scaling every pixel by 1.0, through `PixelBuffer`'s special methods and `_scale_color`, took about 40 µs a pixel in native code. No shipped effect sets a brightness below 1.0.
+- **Most of the per-frame gain is in the layer's own loop.** With only the renderer converted, `dark` gained 1-6%. With `SparkleLayer`'s scatter, `dark`'s cost per pixel fell from 188 to 8 µs.
+- **The fixed cost doesn't move.** It stays at about 6.3-7.4 ms a frame. Every change cut the cost per pixel. At 60 pixels, that is now 30-35% of a `fire` or `lightning` frame, against 55-70% before.
+- `time` gained only from the merge and the copy. Its renderer and layers stayed per pixel, so it is now the slowest of the four.
+
+The timed build adds about 4% to a tick, and ran 1 boot. Only 24, 60 and 250 pixels were run, so the max isn't remeasured. Not measured: a third boot, the real layout (75 + 24 px), a merge at brightness below 1.0, and the SRAM that the extra float lists take.
+
 ## Pimoroni Pico Plus 2 (RP2350B), CircuitPython 11.0.0, ad570a75, native .mpy for effects, internal SRAM, 30 s settle, PIO IR reader, collect every 30 ticks, DMA NeoPixel output
 
 Measured 2026-12-12 on the same board, `aura-device.json` and libraries as the section below, IR on. The one change (#1519): on RP2040/RP2350 each NeoPixel strip is driven by `PioNeoPixel` (`hardware/circuitpython/pio_neopixel.py`), whose `show()` copies the frame into one of two buffers, queues it to the strip's own PIO state machine with `background_write`, and returns. Other boards keep the stock `neopixel` driver. Verdict: keep it.
