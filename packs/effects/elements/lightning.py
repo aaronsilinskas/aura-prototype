@@ -1,13 +1,10 @@
 from __future__ import annotations
 
-import random
-
 from effects.effect import Effect, EffectConfig, EffectVerb
 from effects.layers.add_samples_renderer import AddSamplesRenderer
-from effects.layers.layer import Layer
+from effects.layers.bolt_layer import BoltLayer
 from effects.level import effect_level
-from effects.palette import Palette, PaletteLUT256
-from effects.shape import EffectShapeFunc, Shape
+from effects.palette import PaletteLUT256
 from engine.effects.builder import EffectBuilder
 
 TYPE_CHECKING = False
@@ -19,71 +16,6 @@ if TYPE_CHECKING:
 _LIGHTNING_PALETTE = bytes([  0,   0,   0,   0,
                              255, 255, 100,   0])
 # fmt: on
-
-_PHASE_IDLE = 0
-_PHASE_STRIKE = 1
-
-
-class _LightningBolt(Layer):
-    """One independent bolt: alternates between idle (dark) and strike (flash+fade)."""
-
-    __slots__ = [
-        "_bolt_offset",
-        "_hide_max",
-        "_phase",
-        "_phase_duration",
-        "_phase_elapsed",
-        "_shape",
-        "_start_brightness",
-        "_strike_duration_max",
-        "_strike_duration_min",
-        "at_strike",
-    ]
-
-    def __init__(
-        self,
-        shape: EffectShapeFunc,
-        hide_max: float,
-        strike_duration_min: float,
-        strike_duration_max: float,
-    ) -> None:
-        self._shape = shape
-        self._hide_max = hide_max
-        self._strike_duration_min = strike_duration_min
-        self._strike_duration_max = strike_duration_max
-        self._bolt_offset = 0.0
-        self._start_brightness = 1.0
-        self._phase = _PHASE_IDLE
-        self._phase_elapsed = 0.0
-        self._phase_duration = random.uniform(0.1, hide_max)
-        self.at_strike = False
-
-    def update(self, elapsed: float) -> None:
-        self._phase_elapsed += elapsed
-        if self._phase_elapsed < self._phase_duration:
-            self.at_strike = False
-            return
-
-        transitioning_from_idle = self._phase == _PHASE_IDLE
-        if transitioning_from_idle:
-            self._bolt_offset = random.random()
-            self._start_brightness = random.uniform(0.25, 1.0)
-            self._phase_duration = random.uniform(
-                self._strike_duration_min, self._strike_duration_max
-            )
-        else:
-            self._phase_duration = random.uniform(0.1, self._hide_max)
-
-        self._phase = _PHASE_STRIKE if self._phase == _PHASE_IDLE else _PHASE_IDLE
-        self._phase_elapsed = 0.0
-        self.at_strike = transitioning_from_idle
-
-    def sample(self, position: float, pixel_count: int) -> float:
-        if self._phase == _PHASE_IDLE:
-            return 0.0
-        progress = self._phase_elapsed / self._phase_duration if self._phase_duration > 0.0 else 1.0
-        brightness = self._start_brightness * (1.0 - progress)
-        return self._shape((position + self._bolt_offset) % 1.0) * brightness
 
 
 class LightningEffect(AddSamplesRenderer):
@@ -98,8 +30,8 @@ class LightningEffect(AddSamplesRenderer):
 
     def __init__(
         self,
-        bolts: list[_LightningBolt],
-        palette: Palette,
+        bolts: list[BoltLayer],
+        palette: PaletteLUT256,
         config: EffectConfig,
     ) -> None:
         super().__init__(bolts, palette)
@@ -123,10 +55,8 @@ class LightningBuilder(EffectBuilder):
         strike_duration_min = 0.5
         branch_count = max(1, level // 2)
 
-        shape = Shape.padded(0.25, Shape.centered_gradient())
-
         bolts = [
-            _LightningBolt(shape, hide_max, strike_duration_min, strike_duration_max)
+            BoltLayer(0.25, hide_max, strike_duration_min, strike_duration_max)
             for _ in range(branch_count)
         ]
 

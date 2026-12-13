@@ -2,6 +2,7 @@ from effects.effect import PixelBuffer
 from effects.layers.add_samples_renderer import AddSamplesRenderer
 from effects.layers.layer import Layer
 from effects.palette import PaletteLUT256
+from effects.tests.layers.frame_memory import steady_frame_peak_bytes
 
 _BLACK_TO_WHITE = bytes([0, 0, 0, 0, 255, 255, 255, 255])
 
@@ -74,3 +75,60 @@ def test_add_samples_renderer_update_advances_all_layers() -> None:
 
     assert layer_a.update_count == 1
     assert layer_b.update_count == 1
+
+
+class _FrameLayer(Layer):
+    """Layer that adds ``step`` times each pixel's index, and has no per-pixel ``sample``."""
+
+    def __init__(self, step: float) -> None:
+        self._step = step
+
+    def update(self, elapsed: float) -> None:
+        pass
+
+    def add_to(self, values: list[float], count: int) -> None:
+        for i in range(count):
+            values[i] += self._step * i
+
+
+def test_add_samples_renderer_sums_the_frames_its_layers_add_then_clamps() -> None:
+    palette = PaletteLUT256(_BLACK_TO_WHITE)
+    renderer = AddSamplesRenderer([_FrameLayer(0.1), _FrameLayer(0.2)], palette)
+
+    output = PixelBuffer(5)
+    renderer.render(output)
+
+    assert list(output) == [palette.lookup(min(1.0, 0.1 * i + 0.2 * i)) for i in range(5)]
+
+
+def test_add_samples_renderer_starts_each_frame_from_zero() -> None:
+    palette = PaletteLUT256(_BLACK_TO_WHITE)
+    renderer = AddSamplesRenderer([_FrameLayer(0.1)], palette)
+    output = PixelBuffer(4)
+
+    renderer.render(output)
+    renderer.render(output)
+
+    assert list(output) == [palette.lookup(0.1 * i) for i in range(4)]
+
+
+def test_add_samples_renderer_renders_two_counts_in_one_frame() -> None:
+    palette = PaletteLUT256(_BLACK_TO_WHITE)
+    renderer = AddSamplesRenderer([_FrameLayer(0.1)], palette)
+    small = PixelBuffer(3)
+    large = PixelBuffer(8)
+
+    renderer.render(small)
+    renderer.render(large)
+
+    assert list(small) == [palette.lookup(0.1 * i) for i in range(3)]
+    assert list(large) == [palette.lookup(0.1 * i) for i in range(8)]
+
+
+def test_add_samples_renderer_steady_state_render_allocates_nothing_per_frame() -> None:
+    # A per-frame list of 1000 floats would cost over 8 KB.
+    renderer = AddSamplesRenderer(
+        [_FrameLayer(0.001), _FrameLayer(0.0005)], PaletteLUT256(_BLACK_TO_WHITE)
+    )
+
+    assert steady_frame_peak_bytes(renderer, PixelBuffer(1000)) < 1024

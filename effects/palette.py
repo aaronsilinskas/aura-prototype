@@ -85,3 +85,20 @@ class PaletteLUT256(Palette):
 
         index = int(value * 255.0)
         return self.colors[index]
+
+    def paint(self, values: list[float], count: int, pixels: list[int]) -> None:
+        """Write the color ``lookup`` gives each of ``values[:count]`` to ``pixels[:count]``.
+
+        One call maps a whole frame, so a Renderer pays no call per pixel.
+        """
+        colors = self.colors
+        low = colors[0]
+        high = colors[255]
+        for i in range(count):
+            v = values[i]
+            if v <= 0.0:
+                pixels[i] = low
+            elif v >= 1.0:
+                pixels[i] = high
+            else:
+                pixels[i] = colors[int(v * 255.0)]
