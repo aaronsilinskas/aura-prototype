@@ -262,7 +262,7 @@ class EffectManager(EffectControls, EffectAdmin):
         def scoped_listener(verb: EffectVerb) -> None:
             self._emit(entry, verb, entry.keys)
 
-        config = EffectConfig(resolution=resolution, options=options, listeners=[scoped_listener])
+        config = EffectConfig(resolution, options, [scoped_listener], self._namespace.build_inner)
         entry.effect = builder(effect_name, config)
 
         qualified = pack_name + "." + effect_name

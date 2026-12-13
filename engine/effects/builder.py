@@ -26,12 +26,15 @@ class EffectBuilder:
 class ComposedEffectBuilder(EffectBuilder):
     """Builds a base effect's pixels plus a declared ``EffectAudio`` and ``EffectHaptic``.
 
-    *options* fix those keys of the base's options; every other caller option,
-    and the caller's listeners, pass through. The base's pixels carry their
-    declared custom verbs, so clips and patterns may be keyed on them (a
-    pulse's ``PEAK``), and ``EffectManager`` checks those keys as for any
-    effect. Without a base the effect has no pixels. Whatever audio or haptic
-    the base built is replaced.
+    *base* is the qualified name of the effect this wrapper is built over.
+    It gets the wrapper's own options, which are ``level`` and any its
+    declaration exposes, with *options* fixing those keys; the engine checks
+    them against the base's declaration (``EffectConfig.build_inner``). The
+    caller's listeners pass through. The base's pixels carry their declared
+    custom verbs, so clips and patterns may be keyed on them (a pulse's
+    ``PEAK``), and ``EffectManager`` checks those keys as for any effect.
+    Without a base the effect has no pixels. Whatever audio or haptic the
+    base built is replaced.
 
     Raises:
         ValueError: *options* are given without a *base* to apply them to.
@@ -39,7 +42,7 @@ class ComposedEffectBuilder(EffectBuilder):
 
     def __init__(
         self,
-        base: EffectBuilder | None = None,
+        base: str | None = None,
         options: dict[str, object] | None = None,
         audio: EffectAudio | None = None,
         haptic: EffectHaptic | None = None,
@@ -55,10 +58,12 @@ class ComposedEffectBuilder(EffectBuilder):
         base = self._base
         if base is None:
             return Effect(name, audio=self._audio, haptic=self._haptic)
-        options = self._options
-        if options is not None:
-            config = config.with_options(options)
-        effect = base(name, config)
+        options = config.copy_options()
+        fixed = self._options
+        if fixed is not None:
+            options.update(fixed)
+        effect = config.build_inner(base, options)
+        effect.name = name
         effect.audio = self._audio
         effect.haptic = self._haptic
         return effect

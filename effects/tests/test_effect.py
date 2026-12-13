@@ -32,34 +32,33 @@ def test_get_option_raises_key_error_for_an_absent_key() -> None:
         config.get_option("level")
 
 
-def test_with_options_replaces_the_given_keys_and_keeps_the_others() -> None:
+def test_copy_options_returns_every_option_in_a_copy_the_config_does_not_share() -> None:
     config = EffectConfig(resolution=10, options={"color": "red", "speed": 2})
 
-    copy = config.with_options({"color": "white"})
+    copy = config.copy_options()
+    copy["color"] = "white"
 
-    assert copy.get_option("color") == "white"
-    assert copy.get_option("speed") == 2
-
-
-def test_with_options_keeps_the_resolution_and_listeners() -> None:
-    received: list[EffectVerb] = []
-    config = EffectConfig(resolution=7, listeners=[received.append])
-
-    copy = config.with_options({"color": "white"})
-    copy.notify_listeners(EffectVerb.START)
-
-    assert copy.resolution == 7
-    assert received == [EffectVerb.START]
-
-
-def test_with_options_leaves_the_original_config_unchanged() -> None:
-    config = EffectConfig(resolution=10, options={"color": "red"})
-
-    config.with_options({"color": "white", "speed": 2})
-
+    assert copy == {"color": "white", "speed": 2}
     assert config.get_option("color") == "red"
-    with pytest.raises(KeyError):
-        config.get_option("speed")
+
+
+def test_build_inner_hands_the_engine_the_effect_options_and_this_config() -> None:
+    calls: list[tuple[str, dict[str, object], EffectConfig]] = []
+    built = Effect("pulse")
+
+    def inner_builder(effect: str, options: dict[str, object], outer: EffectConfig) -> Effect:
+        calls.append((effect, options, outer))
+        return built
+
+    config = EffectConfig(resolution=10, inner_builder=inner_builder)
+
+    assert config.build_inner("basic.pulse", {"end_color": 1}) is built
+    assert calls == [("basic.pulse", {"end_color": 1}, config)]
+
+
+def test_build_inner_raises_on_a_config_no_engine_made() -> None:
+    with pytest.raises(RuntimeError, match=r"basic\.pulse"):
+        EffectConfig(resolution=10).build_inner("basic.pulse", {})
 
 
 def test_notify_listeners_is_silent_when_no_listeners_are_registered() -> None:
