@@ -118,10 +118,7 @@ class FlameLayer(Layer):
             values[i] = value if value <= 1.0 else 1.0
 
     def sample(self, position: float, pixel_count: int) -> float:
-        """Return interpolated heat at ``position`` in ``[0.0, 1.0]``.
-
-        Only ``ScrollLayer`` reads it, until it renders a whole frame too.
-        """
+        """Return interpolated heat at ``position`` in ``[0.0, 1.0]``."""
         flame_count = self._flame_count
         flame_offset = position * flame_count
         left = int(flame_offset) % flame_count

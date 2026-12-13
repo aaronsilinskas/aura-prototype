@@ -5,9 +5,8 @@ class Layer:
     ``count`` values of its Renderer's list, ``add_to`` adds to them. A layer
     overrides the one its Renderer calls.
 
-    Until every layer renders a whole frame, the base ``fill`` and ``add_to``
-    call ``sample`` once a pixel, so a layer that still overrides only
-    ``sample`` keeps working.
+    The base ``fill`` and ``add_to`` call ``sample`` once a pixel, for a layer
+    that overrides only ``sample``.
     """
 
     __slots__ = []

@@ -6,9 +6,9 @@ from effects.palette import PaletteLUT256
 class LayerRenderer(EffectPixels):
     """Maps the frame a single ``Layer`` fills to colors through a palette.
 
-    The value list is the renderer's own, sized to the largest buffer's
-    capacity it has rendered and reused every frame, so a frame allocates
-    nothing, even when it renders several scope keys at different counts.
+    The value list is the renderer's own. It is sized to a buffer's capacity
+    when a frame needs more values than it holds, and reused every frame, so a
+    frame allocates nothing, even when it renders scope keys at different counts.
     """
 
     __slots__ = ["_layer", "_palette", "_values"]

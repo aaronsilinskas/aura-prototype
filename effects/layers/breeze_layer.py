@@ -1,6 +1,7 @@
 import random
 
 from effects.layers.layer import Layer
+from effects.shape import Shape
 from effects.value import GAMMA_FACTOR, lerp
 
 _PHASE_IDLE = 0
@@ -49,11 +50,8 @@ class BreezeLayer(Layer):
         sweep_dur_max: float,
         initial_delay: float,
     ) -> None:
-        """``padding`` must be below ``0.5``; a negative one counts as ``0.0``."""
-        clamped_padding = max(0.0, padding)
-        self._lower = clamped_padding
-        self._upper = 1.0 - clamped_padding
-        self._inv_span = 1.0 / (1.0 - 2.0 * clamped_padding)
+        """``padding`` is clamped to ``[0.0, 0.5]``; at ``0.5`` the layer stays dark."""
+        self._lower, self._upper, self._inv_span = Shape.padding_bounds(padding)
         self._multiplier_end = multiplier_end
         self._hide_dur_min = hide_dur_min
         self._hide_dur_max = hide_dur_max
@@ -135,7 +133,7 @@ class BreezeLayer(Layer):
         gamma = GAMMA_FACTOR
         inv_count = 1.0 / count
         for i in range(count):
-            # The same float operations, in the same order, as the shape functions.
+            # The Shape functions' float operations, in their order, keep frames bit-equal.
             pos = ((i * inv_count + base_offset + scroll_offset) % 1.0) % 1.0
             if pos < lower or pos > upper:
                 continue

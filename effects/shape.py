@@ -69,14 +69,9 @@ class Shape:
         Positions within the padding regions return ``0.0``; positions inside
         are remapped to ``[0.0, 1.0]`` before being passed to ``shape_func``.
         """
-        clamped_padding = max(0.0, min(0.5, padding))
-        span = 1.0 - 2.0 * clamped_padding
-        if span <= 0.0:
+        lower_bound, upper_bound, inv_span = Shape.padding_bounds(padding)
+        if inv_span == 0.0:
             return Shape.none()
-
-        lower_bound = clamped_padding
-        upper_bound = 1.0 - clamped_padding
-        inv_span = 1.0 / span
 
         def shape(position: float) -> float:
             pos = position % 1.0
@@ -88,6 +83,19 @@ class Shape:
             return shape_func((pos - lower_bound) * inv_span)
 
         return shape
+
+    @staticmethod
+    def padding_bounds(padding: float) -> tuple[float, float, float]:
+        """Return ``padded``'s lower bound, upper bound and inverse span for ``padding``.
+
+        ``padding`` is clamped to ``[0.0, 0.5]``. At ``0.5`` nothing lies between
+        the bounds, and the inverse span is ``0.0``.
+        """
+        clamped_padding = max(0.0, min(0.5, padding))
+        span = 1.0 - 2.0 * clamped_padding
+        if span <= 0.0:
+            return clamped_padding, 1.0 - clamped_padding, 0.0
+        return clamped_padding, 1.0 - clamped_padding, 1.0 / span
 
     @staticmethod
     def reverse(shape_func: EffectShapeFunc) -> EffectShapeFunc:
