@@ -6,6 +6,7 @@ __all__ = [
     "DuplicateNameError",
     "EffectOptionDeclarationError",
     "IncompatiblePackError",
+    "LobbyEntryError",
     "MalformedManifestError",
     "MalformedSceneError",
     "MalformedVersionError",
@@ -29,7 +30,7 @@ import sys
 
 import engine._path as _path
 from engine.capabilities import UnknownCapabilityError, unknown_capabilities
-from engine.effect_options import LEVEL
+from engine.effect_options import LEVEL, EffectOptionError, check_options
 from engine.packs import PackRegistry, _PackEntry, scan_item_names
 from engine.scan_error import PackScanError
 from engine.scene import PackReference, Scene, SceneLocalRegistry, SceneRegistry
@@ -60,6 +61,10 @@ _PACK_REFERENCE_KEYS = ("name", "version", "settings")
 
 # The attribute each kind's items export, in packs and scenes alike.
 _EXPORT_ATTR = {"effects": "BUILD", "rules": "RULE"}
+
+# The Rule pack whose Setting lists effects with options, checked at scan (ADR-0018).
+_LOBBY_PACK = "lobby"
+_LOBBY_ENTRIES = "entries"
 
 # The keys an Effect pack's manifest may give one item under its ``effects`` section.
 _EFFECT_ITEM_KEYS = ("options",)
@@ -201,6 +206,24 @@ class SettingOverrideError(SceneDeclarationError):
         )
 
 
+class LobbyEntryError(SceneDeclarationError):
+    """An entry of the ``lobby`` Rule pack's ``entries`` Setting, as a scene resolves it, is bad.
+
+    *index* is the entry's place in the list; *effect* the qualified effect
+    it names, or ``None`` if it names none. Its options are checked against
+    that effect's declared **Effect options** as ``set_effect`` would check
+    them, so a bad entry fails at boot, not when the lobby shows it.
+    """
+
+    def __init__(self, scene: str, index: int, effect: str | None, reason: str) -> None:
+        self.index = index
+        self.effect = effect
+        self.reason = reason
+        super().__init__(
+            scene, _LOBBY_PACK, f"Scene '{scene}' lobby entry {index} ({effect}): {reason}"
+        )
+
+
 class _SceneScan:
     """What the scan holds for one scene until it can build the ``Scene``.
 
@@ -307,6 +330,7 @@ def scan_pack_roots(
     _check_override_scenes(overrides, scenes)
     _check_declarations(scenes, effect_packs, rule_packs)
     built = _build_scenes(scenes, rule_packs, overrides)
+    _check_lobby_entries(built, effect_packs)
     for root_name, root in root_paths.items():
         _add_import_parent(root[: -len(root_name)])
     return PackCatalog(
@@ -434,6 +458,64 @@ def _check_kind(
             raise UnknownDeclaredPackError(scene, pack, kind)
         if not _is_compatible(installed[pack], reference.version):
             raise IncompatiblePackError(scene, pack, installed[pack], reference.version)
+
+
+def _check_lobby_entries(built: dict[str, Scene], effect_packs: list[_PackEntry]) -> None:
+    """Check the options of every entry in each scene's resolved lobby ``entries`` Setting.
+
+    Raises:
+        LobbyEntryError: an entry is not an object naming an effect the
+            scene can reach, its options are not an object, or they fail
+            that effect's declaration.
+    """
+    pack_options = {entry.name: entry for entry in effect_packs}
+    for scene_name, scene in built.items():
+        if not any(reference.name == _LOBBY_PACK for reference in scene.rule_packs):
+            continue
+        entries = scene.settings.get(_LOBBY_PACK, _LOBBY_ENTRIES)
+        if not isinstance(entries, list):
+            continue
+        for index, entry in enumerate(entries):
+            _check_lobby_entry(scene_name, scene, pack_options, index, entry)
+
+
+def _check_lobby_entry(
+    scene_name: str,
+    scene: Scene,
+    packs: dict[str, _PackEntry],
+    index: int,
+    entry: object,
+) -> None:
+    if not isinstance(entry, dict):
+        raise LobbyEntryError(scene_name, index, None, f"{entry!r} is not an object")
+    effect = entry.get("effect")
+    if not isinstance(effect, str):
+        raise LobbyEntryError(scene_name, index, None, "names no effect")
+    options = entry.get("options", {})
+    if not isinstance(options, dict):
+        raise LobbyEntryError(scene_name, index, effect, "'options' is not an object")
+    declarations = _entry_declarations(scene_name, scene, packs, index, effect)
+    try:
+        check_options(effect, declarations, options)
+    except EffectOptionError as exc:
+        raise LobbyEntryError(scene_name, index, effect, str(exc)) from exc
+
+
+def _entry_declarations(
+    scene_name: str, scene: Scene, packs: dict[str, _PackEntry], index: int, effect: str
+) -> dict[str, OptionDeclaration]:
+    """Return the declarations of *effect*, which the lobby *scene* must be able to reach."""
+    pack, _, item = effect.partition(".")
+    if pack == SCENE_NAMESPACE:
+        local = scene.local_effect_registry
+        if item in local.items():
+            return local.option_declarations(item)
+    elif (
+        any(reference.name == pack for reference in scene.effect_packs)
+        and item in packs[pack].item_names
+    ):
+        return packs[pack].effect_options.get(item, {})
+    raise LobbyEntryError(scene_name, index, effect, "names an effect the scene cannot reach")
 
 
 def _combine_required_capabilities(
