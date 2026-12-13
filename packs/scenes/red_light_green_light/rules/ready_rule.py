@@ -35,7 +35,7 @@ class RlglReadyRule(PhaseRule):
         phase_state = rlgl_phase_state(state)
         phase_state.level = _STARTING_LEVEL
         max_level = rlgl_config(state).max_level
-        state.effect_controls.set_effect(
+        phase_state.level_bar = state.effect_controls.set_effect(
             Scope.AMBIENT, "basic.progress", {"progress": _STARTING_LEVEL / max_level}
         )
         self.transition_to(state, PHASE_RED_WARNING)

@@ -64,7 +64,7 @@ class TagShootingRule(InPhaseRule):
         self, state: GameState, tag: TagState, config: TagConfig, reload: ReloadHold
     ) -> None:
         tag.shot.ammo = config.max_ammo
-        state.effect_controls.set_effect(
+        tag.shot.ammo_bar = state.effect_controls.set_effect(
             Scope.Global.BUFF, "basic.progress", {"progress": 1.0, "color": AMMO_COLOR}
         )
         state.effect_controls.add_effect(Scope.Global.BUFF, "scene.reload_complete", {})
@@ -94,14 +94,13 @@ class TagShootingRule(InPhaseRule):
         tag.shot.last_shot_at = state.total
 
         state.effect_controls.set_effect(Scope.DIRECTIONAL, "scene.fire_shot", {})
+        bar = tag.shot.ammo_bar
         if tag.shot.ammo > 0:
-            state.effect_controls.set_effect(
-                Scope.Global.BUFF,
-                "basic.progress",
-                {"progress": tag.shot.ammo / config.max_ammo, "color": AMMO_COLOR},
-            )
+            if bar is not None:
+                bar.set_option("progress", tag.shot.ammo / config.max_ammo)
         else:
             state.effect_controls.set_effect(Scope.Global.BUFF, "scene.ammo_empty", {})
+            tag.shot.ammo_bar = None
 
 
 RULE = TagShootingRule()

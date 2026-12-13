@@ -2,7 +2,7 @@
   "version": "1.0",
   "effect_packs": [
     { "name": "elements", "version": "1.0" },
-    { "name": "basic", "version": "1.0" }
+    { "name": "basic", "version": "1.2" }
   ],
   "rule_packs": [
     { "name": "return_to_lobby", "version": "2.0" }
