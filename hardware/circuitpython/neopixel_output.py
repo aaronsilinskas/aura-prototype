@@ -57,13 +57,15 @@ class NeoPixelEffectOutput(EffectOutput):
     def update_pixels(self, scope_key: str, buffer: PixelBuffer) -> None:
         # The buffer is one create_buffer made for this key, so its list fills
         # the segment exactly: one slice write, no call per pixel.
-        # Stub defect: PixelSequence (shared-bindings/adafruit_pixelbuf/__init__.c)
-        # is a 1-tuple or a List[PixelType], so it rejects list[int]; the firmware
-        # takes any sequence of colours.
+        # Stub defect: circuitpython-stubs types a slice write's value as a 1-tuple
+        # or an invariant List, so it rejects list[int]; the firmware takes any
+        # sized iterable of colours. Upstream report drafted in
+        # https://github.com/aaronsilinskas/aura-prototype/issues/1558; swap in its
+        # adafruit/circuitpython URL once filed.
         self._strip[self._slices[scope_key]] = buffer.raw  # type: ignore[assignment]
 
     def clear_pixels(self, scope_key: str) -> None:
-        # Stub defect, as in update_pixels.
+        # Stub defect, as in update_pixels (issues/1558).
         self._strip[self._slices[scope_key]] = self._zeros[scope_key]  # type: ignore[assignment]
 
     def flush(self) -> None:
