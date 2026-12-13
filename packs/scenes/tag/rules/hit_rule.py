@@ -42,10 +42,9 @@ class TagHitRule(InPhaseRule):
 
         tag.hitpoints -= tag_data.damage
 
-        fraction = tag.hitpoints / config.starting_hitpoints
-        tag.hitpoints_receipt = state.effect_controls.set_effect(
-            Scope.PERSONAL, "basic.progress", {"progress": fraction, "color": 0x00FF00}
-        )
+        bar = tag.hitpoints_receipt
+        if bar is not None:
+            bar.set_option("progress", tag.hitpoints / config.starting_hitpoints)
 
         state.effect_controls.set_effect(Scope.Global.MAIN, "scene.hit", {})
 

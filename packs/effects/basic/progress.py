@@ -5,11 +5,7 @@ from engine.effects.builder import EffectBuilder
 
 
 class ProgressBuilder(EffectBuilder):
-    """Builds a progress bar from the ``color`` and ``progress`` options.
-
-    No ``Palette``/``PaletteLUT256`` is allocated, so re-issuing ``set_effect``
-    every tick is cheap.
-    """
+    """Builds a progress bar from the ``color`` and ``progress`` options, both live."""
 
     def __call__(self, name: str, config: EffectConfig) -> Effect:
         color = config.get_option("color")

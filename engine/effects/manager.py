@@ -8,7 +8,7 @@ from effects.effect import (
     PixelBuffer,
     ResolvedClip,
 )
-from engine.effect_options import check_options
+from engine.effect_options import LiveOptions, check_options
 from engine.effects.admin import EffectAdmin, HeldEffects, SceneView
 from engine.effects.merge import SPLIT
 from engine.events import EffectEvent
@@ -140,19 +140,19 @@ class EffectManager(EffectControls, EffectAdmin):
             keys: tuple[str, ...],
             pack_name: str,
             effect_name: str,
-            receipt: EffectReceipt,
             output_buffers: list[dict[str, PixelBuffer] | None],
         ) -> None:
             self.keys: tuple[str, ...] = keys
             self.pack_name: str = pack_name
             self.effect_name: str = effect_name
-            self.receipt: EffectReceipt = receipt
             self.output_buffers: list[dict[str, PixelBuffer] | None] = output_buffers
-            # Assigned by _build_effect once the builder returns: the effect's
-            # listener closes over this entry, so the entry exists first.
+            # Both assigned by _build_effect once the builder returns: the
+            # effect's listener closes over this entry, so the entry exists
+            # first, and the receipt holds the built effect's live options.
             # Unset during the build is safe because effects announce verbs only
             # from update() (see EffectPixels), never while being built.
             self.effect: Effect
+            self.receipt: EffectReceipt
             # Verb → Resolved clip, owned by this running effect. Never written
             # back onto the effect's shared AudioPlaybackConfig declarations.
             self.clips: dict[EffectVerb, ResolvedClip] = {}
@@ -241,13 +241,11 @@ class EffectManager(EffectControls, EffectAdmin):
                 effect emits, or a ``clips`` key is ``EffectVerb.STOP``.
         """
         builder, pack_name, effect_name = self._namespace.resolve_effect(name)
+        qualified = pack_name + "." + effect_name
         declarations = self._namespace.option_declarations(pack_name, effect_name)
-        options = check_options(pack_name + "." + effect_name, declarations, options)
-
-        receipt = EffectReceipt(self._next_id)
-        self._next_id += 1
-        receipt.brightness = _float_option(options, "brightness")
-        receipt.loudness = _float_option(options, "loudness")
+        options = check_options(qualified, declarations, options)
+        brightness = _float_option(options, "brightness")
+        loudness = _float_option(options, "loudness")
 
         resolution = _DEFAULT_RESOLUTION
         for i, output in enumerate(self._outputs):
@@ -255,9 +253,7 @@ class EffectManager(EffectControls, EffectAdmin):
             if matching_keys and output.min_resolution > resolution:
                 resolution = output.min_resolution
 
-        entry = EffectManager._EffectEntry(
-            tuple(scope_key_set), pack_name, effect_name, receipt, []
-        )
+        entry = EffectManager._EffectEntry(tuple(scope_key_set), pack_name, effect_name, [])
 
         def scoped_listener(verb: EffectVerb) -> None:
             self._emit(entry, verb, entry.keys)
@@ -265,7 +261,14 @@ class EffectManager(EffectControls, EffectAdmin):
         config = EffectConfig(resolution, options, [scoped_listener], self._namespace.build_inner)
         entry.effect = builder(effect_name, config)
 
-        qualified = pack_name + "." + effect_name
+        receipt = EffectReceipt(
+            self._next_id, LiveOptions(qualified, declarations, entry.effect.pixels)
+        )
+        self._next_id += 1
+        receipt.brightness = brightness
+        receipt.loudness = loudness
+        entry.receipt = receipt
+
         haptic = entry.effect.haptic
         audio = entry.effect.audio
         emitted = entry.effect.emitted_verbs()

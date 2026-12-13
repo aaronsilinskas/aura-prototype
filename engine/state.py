@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from typing import Final, Protocol, TypeVar
 
     from effects.effect import PixelBuffer
+    from engine.effect_options import LiveOptions
     from engine.events import Event
 
     # What SceneRun needs of a GameRule, typed structurally so this module
@@ -210,17 +211,21 @@ class EffectReceipt:
     ``brightness`` and ``loudness`` are runtime intensity controls in
     ``[0.0, 1.0]`` (default ``1.0``) that rules set directly
     (``receipt.brightness = x``) to vary an effect's intensity without
-    restarting it. Assigning a value outside that range raises
+    restarting it. A value outside that range is clamped to it; NaN raises
     ``ValueError``.
+
+    ``set_option`` changes a live **Effect option** on the running effect,
+    through *options*, which the engine passes when it builds the effect.
     """
 
-    __slots__ = ("_brightness", "_loudness", "_stopped", "id")
+    __slots__ = ("_brightness", "_loudness", "_options", "_stopped", "id")
 
-    def __init__(self, effect_id: int) -> None:
+    def __init__(self, effect_id: int, options: LiveOptions | None = None) -> None:
         self.id: int = effect_id
         self._stopped: bool = False
         self._brightness: float = 1.0
         self._loudness: float = 1.0
+        self._options = options
 
     @property
     def brightness(self) -> float:
@@ -228,9 +233,7 @@ class EffectReceipt:
 
     @brightness.setter
     def brightness(self, value: float) -> None:
-        if not 0.0 <= value <= 1.0:
-            raise ValueError(f"brightness must be in [0.0, 1.0], got {value!r}")
-        self._brightness = value
+        self._brightness = _unit_clamped("brightness", value)
 
     @property
     def loudness(self) -> float:
@@ -238,9 +241,25 @@ class EffectReceipt:
 
     @loudness.setter
     def loudness(self, value: float) -> None:
-        if not 0.0 <= value <= 1.0:
-            raise ValueError(f"loudness must be in [0.0, 1.0], got {value!r}")
-        self._loudness = value
+        self._loudness = _unit_clamped("loudness", value)
+
+    def set_option(self, name: str, value: object) -> None:
+        """Set the live Effect option *name* on the running effect, from the next frame.
+
+        *value* is clamped to the option's range. On a stopped receipt this
+        does nothing, once *name* and *value* pass the checks.
+
+        Raises:
+            EffectOptionError: *name* is not one of the effect's live options,
+                or *value* is of the wrong type (ADR-0018).
+            RuntimeError: no engine built this receipt's effect.
+        """
+        options = self._options
+        if options is None:
+            raise RuntimeError(f"Cannot set option '{name}': no engine built this receipt")
+        checked = options.check(name, value)
+        if not self._stopped:
+            options.set(name, checked)
 
     def stop(self) -> None:
         """Request that this effect be stopped on the next tick (idempotent)."""
@@ -252,6 +271,17 @@ class EffectReceipt:
 
     def __repr__(self) -> str:
         return f"EffectReceipt(id={self.id})"
+
+
+def _unit_clamped(name: str, value: float) -> float:
+    """Return *value* clamped to ``[0.0, 1.0]``; *name* is the field, for the NaN error."""
+    if value < 0.0:
+        return 0.0
+    if value > 1.0:
+        return 1.0
+    if value != value:
+        raise ValueError(f"{name} must be a number in [0.0, 1.0], got {value!r}")
+    return value
 
 
 class MergeStrategy:

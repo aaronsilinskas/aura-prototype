@@ -45,7 +45,7 @@ class TagState:
     Receipts are typed nullable fields (``EffectReceipt | None``) rather than
     opaque ``GameState`` keys, so no runtime ``isinstance`` validation is
     needed to read them back. The Playing rule owns ``hitpoints_receipt``,
-    which the hit rule re-issues, and clears it and the shot receipts in its
+    whose ``progress`` the hit rule sets, and clears it and the shot receipts in its
     ``on_exit``.
     """
 

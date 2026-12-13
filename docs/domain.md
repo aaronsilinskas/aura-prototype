@@ -42,7 +42,7 @@ engine/           Event-driven game loop (CircuitPython/MicroPython-safe)
   scan_error.py   PackScanError base, kept apart so capabilities.py stays importable by hardware
   capabilities.py Capability vocabulary, the Capabilities view and the Capability errors
   settings.py     Settings view, Setting and Effect option declaration parsing, Setting resolution
-  effect_options.py The check of a rule's **Effect options** at `set_effect`/`add_effect`, and `EffectOptionError`
+  effect_options.py The check of a rule's **Effect options** at `set_effect`/`add_effect` and at `set_option` (`LiveOptions`), and `EffectOptionError`
   version.py      Pack MAJOR.MINOR parsing
   _path.py        Path helpers and the one stem rule for files on disk, for runtimes without `os.path`
   input.py        Input readings and input events
@@ -135,7 +135,7 @@ A map of where the major types live. Authoritative term meanings are in [`GLOSSA
 | `LayerRenderer` | `effects/layers/renderer.py` | Single-layer `Effect`: the layer fills the renderer's value list, which its palette maps to colors |
 | `AddColorsRenderer` | `effects/layers/add_colors_renderer.py` | Composites layers by summing packed RGB colors |
 | `AddSamplesRenderer` | `effects/layers/add_samples_renderer.py` | Composites layers by adding each one's frame to the renderer's value list, then mapping it through a palette |
-| `ProgressRenderer` | `effects/layers/progress_renderer.py` | Progress fill in one raw RGB color, no palette |
+| `ProgressRenderer` | `effects/layers/progress_renderer.py` | Progress fill in one raw RGB color, no palette; `progress` and `color` are live |
 | `Palette` / `PaletteLUT256` | `effects/palette.py` | Maps float [0,1] → packed RGB; LUT variant is pre-computed, and its `paint` maps a whole frame of values in one call |
 | `Shape` | `effects/shape.py` | Factory for `EffectShapeFunc` callables (gradient, sine, checkers, …) |
 | `EffectControls` | `engine/state.py` | Rule-facing effect seam |
@@ -145,7 +145,8 @@ A map of where the major types live. Authoritative term meanings are in [`GLOSSA
 | `EffectOutput` | `engine/effects/output.py` | Abstract hardware output port |
 | `EffectBuilder` | `engine/effects/builder.py` | Builds one effect item's `Effect`; each effect item exports one as `BUILD` |
 | `ComposedEffectBuilder` | `engine/effects/builder.py` | Wrapper `EffectBuilder`: a base effect, named by its qualified name and given fixed options, plus declared audio and haptic |
-| `EffectReceipt` | `engine/state.py` | Handle for a running effect; `stop` plus `brightness`/`loudness` controls |
+| `EffectReceipt` | `engine/state.py` | Handle for a running effect; `stop`, clamped `brightness`/`loudness` controls, and `set_option` for a live **Effect option** |
+| `LiveOptions` | `engine/effect_options.py` | A built effect's live options, held by its receipt: checks a `set_option` value against the declaration, then sets it on the effect's pixels |
 | `ScopeValue` / `Scope` | `engine/state.py` | Output-agnostic routing keys (see glossary) |
 | `NetworkControls` | `engine/state.py` | Rule-facing send-only network seam |
 | `ActiveSceneNamespace` | `engine/namespace.py` | The **Active scene namespace** |
@@ -155,7 +156,7 @@ A map of where the major types live. Authoritative term meanings are in [`GLOSSA
 | `Capabilities` | `engine/capabilities.py` | Read-only view of the device's **Capabilities** that rules ask |
 | `Settings` | `engine/settings.py` | One scene's resolved **Settings**, built by the catalog scan |
 | `SettingDeclaration` / `OptionDeclaration` | `engine/settings.py` | One declared **Setting**; an **Effect option**'s declaration adds `min`, `max` and `live` (ADR-0018) |
-| `EffectOptionError` | `engine/effect_options.py` | The **EffectOptionError**: `set_effect`/`add_effect` found an undeclared, mistyped or missing required option |
+| `EffectOptionError` | `engine/effect_options.py` | The **EffectOptionError**: `set_effect`/`add_effect` found an undeclared, mistyped or missing required option, or `set_option` one that is not live or mistyped |
 | `GameRule` | `engine/engine.py` | Base class of every rule |
 | `Scene` | `engine/scene.py` | The **Scene** record, built once by the scan |
 | `SceneControls` | `engine/state.py` | Rule-facing scene-transition seam (ADR-0005) |
@@ -251,6 +252,7 @@ Rules an agent must not break, in every package, `scripts/` included.
 - **A parsed `DeviceConfig` never changes** — narrow it with `isolate`, the one derivation, or parse a different mapping again; every config then satisfies its `NeoPixelCurrentBudgetConfig` (`hardware/shared/device_config.py`)
 - **Settings are read-only after the scan** — rules read them through the `Settings` view, never through `GameState`'s `get`/`set` (`engine/settings.py`, ADR-0003)
 - **Effect options are checked when an effect starts, never per frame** — an Effect pack declares each item's options under `effects` in `effects.json`, the scan rejects a bad declaration, and `set_effect`/`add_effect` check a rule's options, clamp them and fill the defaults before the builder runs, so a builder reads each option with no default of its own. `level` is reserved and accepted by every effect; `brightness` and `loudness` are receipt fields, not options. A scene declares its Scene-local effects' options the same way, under `effects` in `scene.json`; an item that declares none accepts only `level`. A wrapper effect declares only the options it exposes and builds the effect it wraps through `EffectConfig.build_inner`, which checks the options it passes against that effect's own declaration (`engine/effect_options.py`, `engine/pack_catalog.py`, `engine/namespace.py`, ADR-0018)
+- **A live option changes the running effect, never rebuilds it** — when the engine builds an effect, its receipt gets the effect's `LiveOptions`, so `receipt.set_option(name, value)` reaches the effect wherever it runs, held under an Overlay too. It checks the name is declared `live` and the type, clamps to the range, then calls the pixels' `set_option`, which writes a plain field through the same setter the build used; the next frame reads it. On a stopped receipt it checks, then does nothing. Rules move a running bar this way instead of re-issuing `set_effect` (`engine/state.py`, `engine/effect_options.py`, ADR-0018)
 - **The lobby's entries are checked at scan** — in a scene that runs the `lobby` Rule pack, each item of its resolved `entries` Setting must name an effect the scene can reach, with options that pass that effect's declaration, or the scan raises `LobbyEntryError`, so a bad entry fails at boot and not when the lobby shows it (`engine/pack_catalog.py`)
 - **Polled parts are order-independent** — no **Polled part** reads another's state within the same poll (`hardware/shared/polled_part.py`, `hardware/shared/device_assembly.py`)
 - **One Reboot path between scenes** — rules never load a scene in-process (`engine/scene.py`, ADR-0005)
