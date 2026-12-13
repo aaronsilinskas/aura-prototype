@@ -228,8 +228,9 @@ def parse_option_declaration(name: str, raw: object) -> OptionDeclaration:
             not a bool, or a default of the wrong type or outside the range.
             The message is the reason, for the caller to wrap with its file.
     """
+    if not isinstance(raw, dict):
+        raise ValueError(f"Effect option '{name}' is not an object")
     base = _parse_declaration("Effect option", name, raw, _OPTION_KEYS)
-    assert isinstance(raw, dict)
     minimum = _parse_bound(name, raw, "min", base.type_name)
     maximum = _parse_bound(name, raw, "max", base.type_name)
     if minimum is not None and maximum is not None and minimum > maximum:

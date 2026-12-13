@@ -1,8 +1,4 @@
-"""``effect_level`` reads the ``level`` option; the engine clamps and defaults it at build.
-
-The clamping and the default are tested where they happen, at ``set_effect``
-(``engine/tests/effects/test_manager_effect_options.py``).
-"""
+"""``effect_level`` reads the ``level`` option; the engine clamps and defaults it at build."""
 
 from effects.effect import EffectConfig
 from effects.level import effect_level

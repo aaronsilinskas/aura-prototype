@@ -18,10 +18,10 @@ def _effect_pack_items() -> list[str]:
 
 
 @pytest.mark.parametrize("effect", _effect_pack_items())
-def test_an_effect_pack_item_builds_with_its_declared_defaults(effect: str) -> None:
+def test_an_effect_pack_item_builds_pixels_from_its_declared_defaults_alone(effect: str) -> None:
     pack, item = effect.split(".", 1)
     builder = packs_catalog().effect_registry.get(pack, item, EffectBuilder)
 
     built = builder(effect, declared_config(effect))
 
-    assert built.name == effect
+    assert built.pixels is not None
