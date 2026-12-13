@@ -39,8 +39,11 @@ LEVELED_PACKS = frozenset({"elements"})
 
 ITEM_OPTIONS: dict[str, dict[str, object]] = {
     "basic.progress": {"progress": 0.6, "color": 0x3366CC},
+    "scene.reload": {"duration": 3.0},
+    "scene.warning_pulse": {"pulse_duration": 1.0},
+    "scene.warning_sting": {"pulse_duration": 1.0},
 }
-"""Options for items whose defaults render nothing worth pinning."""
+"""Options for items whose defaults render nothing worth pinning, or that take a required one."""
 
 MERGE_PAIRS = (("elements.fire", "elements.lightning"), ("elements.time", "elements.dark"))
 MERGE_LEVEL = 5
