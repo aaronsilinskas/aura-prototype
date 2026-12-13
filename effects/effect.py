@@ -229,28 +229,32 @@ class PixelBuffer:
     by ``__len__`` within ``[0, capacity]`` — it does not touch the backing
     list. Indexing still addresses the full backing list regardless of the
     current logical length.
+
+    ``raw`` is that backing list, an internal seam for engine code only
+    (ADR-0019): the merge and the pixel outputs read and write it to skip a
+    method call per pixel. Pack code uses the item methods.
     """
 
     def __init__(self, count: int) -> None:
-        self._pixels = [0] * count
+        self.raw: list[int] = [0] * count
         self._count = count
 
     def __setitem__(self, position: int, color: int) -> None:
-        self._pixels[position] = color
+        self.raw[position] = color
 
     def __len__(self) -> int:
         return self._count
 
     def __getitem__(self, index: int) -> int:
-        return self._pixels[index]
+        return self.raw[index]
 
     def __iter__(self) -> Iterator[int]:
-        return iter(self._pixels)
+        return iter(self.raw)
 
     @property
     def capacity(self) -> int:
         """Return the buffer's allocated size, independent of logical length."""
-        return len(self._pixels)
+        return len(self.raw)
 
     def resize(self, new_count: int) -> None:
         """Set the logical length reported by ``__len__`` to ``new_count``.

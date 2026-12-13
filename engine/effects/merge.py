@@ -9,18 +9,26 @@ if TYPE_CHECKING:
 
     from effects.effect import PixelBuffer
 
-_FULL_BRIGHTNESS: Final = 1.0
+_FULL_LEVEL: Final = 256
 
 
-def _brightness_of(receipt: EffectReceipt | None) -> float:
-    return _FULL_BRIGHTNESS if receipt is None else receipt.brightness
+def _level_of(receipt: EffectReceipt | None) -> int:
+    """The receipt's brightness as an integer scale in ``0..256``, where 256 is full.
+
+    A channel scaled as ``(channel * level) >> 8`` is within one step of
+    ``int(channel * brightness)``.
+    """
+    return _FULL_LEVEL if receipt is None else int(receipt.brightness * _FULL_LEVEL + 0.5)
 
 
-def _scale_color(color: int, brightness: float) -> int:
-    r = int(((color >> 16) & 255) * brightness)
-    g = int(((color >> 8) & 255) * brightness)
-    b = int((color & 255) * brightness)
-    return (r << 16) | (g << 8) | b
+def _scale_into(dest: list[int], offset: int, src: list[int], count: int, level: int) -> None:
+    for i in range(count):
+        c = src[i]
+        dest[offset + i] = (
+            ((((c >> 16) & 255) * level >> 8) << 16)
+            | ((((c >> 8) & 255) * level >> 8) << 8)
+            | ((c & 255) * level >> 8)
+        )
 
 
 class SplitMerge(MergeStrategy):
@@ -44,14 +52,19 @@ class SplitMerge(MergeStrategy):
     ) -> PixelBuffer:
         """Copy each buffer's (brightness-scaled) part into its slice of ``buffers[0]``."""
         dest = buffers[0]
+        dest_raw = dest.raw
         region = dest.capacity
         offset = 0
         for k in range(len(buffers)):
             buf = buffers[k]
-            brightness = _brightness_of(receipts[k])
+            src = buf.raw
+            level = _level_of(receipts[k])
             part_len = len(buf)
-            for i in range(part_len):
-                dest[offset + i] = _scale_color(buf[i], brightness)
+            if level != _FULL_LEVEL:
+                _scale_into(dest_raw, offset, src, part_len, level)
+            elif buf is not dest:
+                for i in range(part_len):
+                    dest_raw[offset + i] = src[i]
             offset += part_len
         dest.resize(region)
         return dest
@@ -69,21 +82,22 @@ class AdditiveMerge(MergeStrategy):
         self, buffers: list[PixelBuffer], receipts: list[EffectReceipt | None]
     ) -> PixelBuffer:
         dest = buffers[0]
+        dest_raw = dest.raw
         region = len(dest)
-        dest_brightness = _brightness_of(receipts[0])
-        for i in range(region):
-            dest[i] = _scale_color(dest[i], dest_brightness)
+        level = _level_of(receipts[0])
+        if level != _FULL_LEVEL:
+            _scale_into(dest_raw, 0, dest_raw, region, level)
 
         for k in range(1, len(buffers)):
-            buf = buffers[k]
-            brightness = _brightness_of(receipts[k])
+            src = buffers[k].raw
+            level = _level_of(receipts[k])
             for i in range(region):
-                c1 = dest[i]
-                c2 = _scale_color(buf[i], brightness)
-                r = min(255, ((c1 >> 16) & 255) + ((c2 >> 16) & 255))
-                g = min(255, ((c1 >> 8) & 255) + ((c2 >> 8) & 255))
-                b = min(255, (c1 & 255) + (c2 & 255))
-                dest[i] = (r << 16) | (g << 8) | b
+                c1 = dest_raw[i]
+                c2 = src[i]
+                r = min(255, ((c1 >> 16) & 255) + (((c2 >> 16) & 255) * level >> 8))
+                g = min(255, ((c1 >> 8) & 255) + (((c2 >> 8) & 255) * level >> 8))
+                b = min(255, (c1 & 255) + ((c2 & 255) * level >> 8))
+                dest_raw[i] = (r << 16) | (g << 8) | b
         return dest
 
 

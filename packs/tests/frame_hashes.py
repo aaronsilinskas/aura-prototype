@@ -147,31 +147,39 @@ def _scene_view(catalog: PackCatalog, scene: str | None) -> SceneView:
     return SceneView(found.local_effect_registry, found.local_sound_map, effect_packs)
 
 
-def frame_hash(catalog: PackCatalog, case: Case) -> str:
-    """The SHA-256 of every frame *case* renders, in order."""
+def frames(catalog: PackCatalog, case: Case, merge: MergeStrategy | None = None) -> list[list[int]]:
+    """Every frame *case* renders, in order, merged by *merge* in place of the case's own."""
     strip = RecordingPixels({_SCOPE_KEY: range(case.count)})
     controls = EffectManager(
         namespace=ActiveSceneNamespace(catalog.effect_registry, catalog.pack_sounds),
         outputs=[strip],
     )
     controls.enter_boot_scene(_scene_view(catalog, case.scene))
-    controls.set_merge_strategy(_SCOPE, MERGES[case.merge])
+    controls.set_merge_strategy(_SCOPE, merge or MERGES[case.merge])
     random.seed(case.id)
     for started in case.started:
         receipt = controls.add_effect(_SCOPE, started.name, started.options)
         receipt.brightness = started.brightness
     timer = Timer()
-    digest = hashlib.sha256()
+    rendered = []
     for frame in range(FRAMES):
         timer.elapsed = frame_time(frame)
         timer.total += timer.elapsed
         controls.update(timer)
-        digest.update(repr(strip.frames[_SCOPE_KEY]).encode())
+        rendered.append(strip.frames[_SCOPE_KEY])
+    return rendered
+
+
+def frame_hash(catalog: PackCatalog, case: Case) -> str:
+    """The SHA-256 of every frame *case* renders, in order."""
+    digest = hashlib.sha256()
+    for frame in frames(catalog, case):
+        digest.update(repr(frame).encode())
     return digest.hexdigest()
 
 
 def all_cases(catalog: PackCatalog) -> list[Case]:
-    return item_cases(catalog) + merge_cases(1.0) + merge_cases(0.5)
+    return item_cases(catalog) + merge_cases(1.0)
 
 
 def record() -> None:

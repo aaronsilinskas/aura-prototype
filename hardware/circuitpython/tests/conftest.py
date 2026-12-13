@@ -2,7 +2,7 @@
 
 import sys
 import types
-from typing import ClassVar
+from typing import Any, ClassVar
 
 
 def _fake_module(name: str, **attrs: object) -> types.ModuleType:
@@ -113,6 +113,29 @@ class FakePixelBuf:
 
     def _transmit(self, buffer: bytearray) -> None:
         raise NotImplementedError
+
+
+class FakeStrip(list):
+    """A strip's pixel list: slice writes behave as on ``PixelBuf``, and ``show`` is counted.
+
+    Build one with ``fake_strip``, which types it to stand in for a ``PixelBuf``.
+    """
+
+    def __init__(self, count: int, fill: int = 0) -> None:
+        super().__init__([fill] * count)
+        self.shows = 0
+
+    def __setitem__(self, key, value) -> None:
+        if isinstance(key, slice) and len(range(*key.indices(len(self)))) != len(value):
+            raise ValueError("a slice write must keep the strip's length")
+        super().__setitem__(key, value)
+
+    def show(self) -> None:
+        self.shows += 1
+
+
+def fake_strip(count: int, fill: int = 0) -> Any:
+    return FakeStrip(count, fill)
 
 
 sys.modules.setdefault(
