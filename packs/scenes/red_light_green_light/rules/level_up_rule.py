@@ -20,9 +20,9 @@ class RlglLevelUpRule(PhaseRule):
         level = phase_state.level + 1
         phase_state.level = level
         config = rlgl_config(state)
-        state.effect_controls.set_effect(
-            Scope.AMBIENT, "basic.progress", {"progress": level / config.max_level}
-        )
+        bar = phase_state.level_bar
+        if bar is not None:
+            bar.set_option("progress", level / config.max_level)
         state.effect_controls.set_effect(Scope.NON_AMBIENT, "scene.level_up", {})
         self.end_after(state, config.level_up_duration, PHASE_RED_WARNING)
 

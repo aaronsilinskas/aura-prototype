@@ -37,7 +37,7 @@ class TagPlayingRule(PhaseRule):
 
         tag.shot.ammo = tag_config(state).max_ammo
         tag.shot.reload = None
-        state.effect_controls.set_effect(
+        tag.shot.ammo_bar = state.effect_controls.set_effect(
             Scope.Global.BUFF, "basic.progress", {"progress": 1.0, "color": AMMO_COLOR}
         )
 
@@ -51,6 +51,7 @@ class TagPlayingRule(PhaseRule):
             tag.hitpoints_receipt = None
 
         state.effect_controls.stop_effect(Scope.Global.BUFF)
+        tag.shot.ammo_bar = None
 
         if tag.shot.reload is not None:
             tag.shot.reload.receipt.stop()

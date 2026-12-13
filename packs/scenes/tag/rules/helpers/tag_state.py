@@ -25,16 +25,22 @@ class ReloadHold:
 
 
 class ShotState:
-    """Ammo, shot-cooldown and reload tracking; ``reload`` is ``None`` when not reloading."""
+    """Ammo, shot-cooldown and reload tracking; ``reload`` is ``None`` when not reloading.
+
+    ``ammo_bar`` is the ``basic.progress`` ammo bar on ``Scope.Global.BUFF``
+    while it shows, and ``None`` once another ammo effect takes the scope.
+    """
 
     __slots__ = (
         "ammo",
+        "ammo_bar",
         "last_shot_at",
         "reload",
     )
 
     def __init__(self) -> None:
         self.ammo = 0
+        self.ammo_bar: EffectReceipt | None = None
         self.last_shot_at = float("-inf")
         self.reload: ReloadHold | None = None
 
