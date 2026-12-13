@@ -53,7 +53,7 @@ class _Solid(EffectPixels):
 
 class _Builder(EffectBuilder):
     def __call__(self, name: str, config: EffectConfig) -> Effect:
-        return Effect(name=name, pixels=_Solid(config.get_option("color", 0)))
+        return Effect(name=name, pixels=_Solid(config.get_option("color")))
 
 
 BUILD = _Builder()
@@ -159,7 +159,10 @@ def install_card_launcher(card: Path, scene: str, target: str) -> None:
 def install_card_effect_pack(card: Path, pack: str) -> None:
     """Put effect pack *pack*, version 1.0, on *card*: its ``solid`` lights every pixel."""
     pack_dir = card_pack_dir(card, "effects", pack)
-    (pack_dir / "effects.json").write_text(json.dumps({"version": "1.0"}))
+    solid_options = {"color": {"type": "int", "default": 0}}
+    (pack_dir / "effects.json").write_text(
+        json.dumps({"version": "1.0", "effects": {"solid": {"options": solid_options}}})
+    )
     (pack_dir / "solid.py").write_text(_SOLID_EFFECT)
 
 
@@ -231,7 +234,11 @@ def test_a_card_scenes_own_sound_plays_from_the_card(simulation, tmp_path):
 
 def test_a_card_effect_packs_own_sound_plays_from_the_card(simulation, tmp_path):
     pack_dir = card_pack_dir(tmp_path, "effects", "card_pack")
-    (pack_dir / "effects.json").write_text(json.dumps({"version": "1.0"}))
+    # The card scene's rule passes every effect a color, which the chime accepts and ignores.
+    chime_options = {"color": {"type": "int", "default": 0}}
+    (pack_dir / "effects.json").write_text(
+        json.dumps({"version": "1.0", "effects": {"chime": {"options": chime_options}}})
+    )
     (pack_dir / "chime.py").write_text(_CHIME_EFFECT.format(clip="card_pack.chime"))
     install_card_sound(pack_dir, "chime")
     install_card_scene(

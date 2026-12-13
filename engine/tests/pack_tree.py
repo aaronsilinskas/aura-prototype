@@ -46,16 +46,26 @@ class PackTree:
         settings: dict[str, object] | None = None,
         requires: object = None,
         manifest: str | None = None,
+        effects: object = None,
     ) -> Path:
         """Create effect pack *name* under *root*, with ``effects.json`` stating *version*.
 
-        *settings* is the manifest's ``settings`` section; effect packs declare
-        no Settings, so it exists only to build a manifest the scan rejects.
-        *requires*, when given, is its ``requires`` list. *manifest*
-        gives the manifest's raw text instead; ``version=None`` omits the version.
+        *effects*, when given, is the manifest's ``effects`` section, its
+        items' Effect option declarations. *settings* is the manifest's
+        ``settings`` section; effect packs declare no Settings, so it exists
+        only to build a manifest the scan rejects. *requires*, when given, is
+        its ``requires`` list. *manifest* gives the manifest's raw text
+        instead; ``version=None`` omits the version.
         """
         pack_dir = self._pack(
-            root / "effects" / name, "effects.json", version, settings, requires, manifest, items
+            root / "effects" / name,
+            "effects.json",
+            version,
+            settings,
+            requires,
+            manifest,
+            items,
+            effects,
         )
         _write_sounds(pack_dir, sounds)
         return pack_dir
@@ -78,7 +88,7 @@ class PackTree:
         gives the manifest's raw text instead; ``version=None`` omits the version.
         """
         return self._pack(
-            root / "rules" / name, "rules.json", version, settings, requires, manifest, items
+            root / "rules" / name, "rules.json", version, settings, requires, manifest, items, None
         )
 
     def scene(
@@ -153,6 +163,7 @@ class PackTree:
         requires: object,
         manifest: str | None,
         items: dict[str, str] | None,
+        effects: object,
     ) -> Path:
         pack_dir.mkdir(parents=True, exist_ok=True)
         if manifest is None:
@@ -163,6 +174,8 @@ class PackTree:
                 data["settings"] = settings
             if requires is not None:
                 data["requires"] = requires
+            if effects is not None:
+                data["effects"] = effects
             if data:
                 manifest = json.dumps(data)
         if manifest is not None:

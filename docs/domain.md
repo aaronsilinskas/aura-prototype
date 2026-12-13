@@ -41,7 +41,8 @@ engine/           Event-driven game loop (CircuitPython/MicroPython-safe)
   pack_catalog.py The pack scan, PackCatalog and the scan-time error family
   scan_error.py   PackScanError base, kept apart so capabilities.py stays importable by hardware
   capabilities.py Capability vocabulary, the Capabilities view and the Capability errors
-  settings.py     Settings view, Setting declaration parsing and resolution
+  settings.py     Settings view, Setting and Effect option declaration parsing, Setting resolution
+  effect_options.py The check of a rule's **Effect options** at `set_effect`/`add_effect`, and `EffectOptionError`
   version.py      Pack MAJOR.MINOR parsing
   _path.py        Path helpers and the one stem rule for files on disk, for runtimes without `os.path`
   input.py        Input readings and input events
@@ -152,6 +153,8 @@ A map of where the major types live. Authoritative term meanings are in [`GLOSSA
 | `SceneRun` | `engine/state.py` | One run of a scene: its `GameState` and rules; the only dispatcher of the scene's queued events |
 | `Capabilities` | `engine/capabilities.py` | Read-only view of the device's **Capabilities** that rules ask |
 | `Settings` | `engine/settings.py` | One scene's resolved **Settings**, built by the catalog scan |
+| `SettingDeclaration` / `OptionDeclaration` | `engine/settings.py` | One declared **Setting**; an **Effect option**'s declaration adds `min`, `max` and `live` (ADR-0018) |
+| `EffectOptionError` | `engine/effect_options.py` | The **EffectOptionError**: `set_effect`/`add_effect` found an undeclared, mistyped or missing required option |
 | `GameRule` | `engine/engine.py` | Base class of every rule |
 | `Scene` | `engine/scene.py` | The **Scene** record, built once by the scan |
 | `SceneControls` | `engine/state.py` | Rule-facing scene-transition seam (ADR-0005) |
@@ -166,6 +169,7 @@ A map of where the major types live. Authoritative term meanings are in [`GLOSSA
 | `PackCatalog` | `engine/pack_catalog.py` | The **PackCatalog**: the product of one scan of every **Pack root** |
 | `SceneRegistry` | `engine/scene.py` | The **SceneRegistry** |
 | `UnknownCapabilityError` / `MissingCapabilityError` | `engine/capabilities.py` | The **Capability errors** |
+| `EffectOptionDeclarationError` / `ReservedOptionError` | `engine/pack_catalog.py` | **PackScanError**s for an Effect pack's bad Effect option declaration, and for one of the reserved `level` |
 | `Event` / `EventGroup` | `engine/events.py` | Named events grouped by category |
 | `Timer` | `engine/timer.py` | The **Timer** |
 | `Aura` | `magic/aura.py` | A player/object's magic pool + active `Spells` collection |
@@ -244,6 +248,7 @@ Rules an agent must not break, in every package, `scripts/` included.
 - **Capabilities are checked for the scene about to run** — never for every installed scene at scan, and against what **Device assembly** built, never against `DeviceConfig` (`engine/capabilities.py`, `engine/scene.py`, ADR-0004)
 - **A parsed `DeviceConfig` never changes** — narrow it with `isolate`, the one derivation, or parse a different mapping again; every config then satisfies its `NeoPixelCurrentBudgetConfig` (`hardware/shared/device_config.py`)
 - **Settings are read-only after the scan** — rules read them through the `Settings` view, never through `GameState`'s `get`/`set` (`engine/settings.py`, ADR-0003)
+- **Effect options are checked when an effect starts, never per frame** — an Effect pack declares each item's options under `effects` in `effects.json`, the scan rejects a bad declaration, and `set_effect`/`add_effect` check a rule's options, clamp them and fill the defaults before the builder runs, so a builder reads each option with no default of its own. `level` is reserved and accepted by every effect; `brightness` and `loudness` are receipt fields, not options. Until scenes declare theirs, a Scene-local effect's options other than `level` go unchecked (`engine/effect_options.py`, `engine/pack_catalog.py`, ADR-0018)
 - **Polled parts are order-independent** — no **Polled part** reads another's state within the same poll (`hardware/shared/polled_part.py`, `hardware/shared/device_assembly.py`)
 - **One Reboot path between scenes** — rules never load a scene in-process (`engine/scene.py`, ADR-0005)
 - **SD sync has one wire format** — both ends frame lines through `hardware/shared/sd_sync_protocol.py`, so a change reaches the device and the host at once; one protocol test pins the bytes, and other SD-sync tests assert only what moved (ADR-0011)

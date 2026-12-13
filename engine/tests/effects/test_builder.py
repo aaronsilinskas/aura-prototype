@@ -12,6 +12,7 @@ from engine.effects.builder import ComposedEffectBuilder
 from engine.tests.effects.helpers import CapturingEffectBuilder, SpyEffectBuilder
 from packs.effects.basic.helpers.pulse_effect import PulseEffect
 from packs.effects.basic.pulse import PulseBuilder
+from packs.tests.effect_options_helper import declared_config
 
 _AUDIO = EffectAudio(clips={EffectVerb.START: AudioPlaybackConfig(name="sfx.boom", loop=False)})
 _HAPTIC = EffectHaptic(patterns={EffectVerb.START: HapticPattern([HapticPattern.STRONG_CLICK])})
@@ -63,7 +64,7 @@ def test_caller_options_pass_through_to_the_base() -> None:
 
     assert base.last_config is not None
     assert base.last_config.resolution == 7
-    assert base.last_config.get_option("color", 0) == 0x00FF00
+    assert base.last_config.get_option("color") == 0x00FF00
 
 
 def test_fixed_options_override_the_caller_options_and_the_rest_pass_through() -> None:
@@ -73,8 +74,8 @@ def test_fixed_options_override_the_caller_options_and_the_rest_pass_through() -
     build("scene.flash", EffectConfig(resolution=7, options={"color": 0x00FF00, "level": 3}))
 
     assert base.last_config is not None
-    assert base.last_config.get_option("color", 0) == 0xFFFFFF
-    assert base.last_config.get_option("level", 0) == 3
+    assert base.last_config.get_option("color") == 0xFFFFFF
+    assert base.last_config.get_option("level") == 3
     assert base.last_config.resolution == 7
 
 
@@ -97,12 +98,12 @@ def test_fixed_options_leave_the_caller_config_unchanged() -> None:
 
     build("scene.flash", caller)
 
-    assert caller.get_option("color", 0) == 0x00FF00
+    assert caller.get_option("color") == 0x00FF00
 
 
 def test_the_effect_emits_the_custom_verbs_its_base_pixels_declare() -> None:
     build = ComposedEffectBuilder(PulseBuilder(), audio=_AUDIO)
 
-    effect = build("scene.warn", EffectConfig(resolution=10))
+    effect = build("scene.warn", declared_config("basic.pulse", resolution=10))
 
     assert PulseEffect.PEAK in effect.emitted_verbs()

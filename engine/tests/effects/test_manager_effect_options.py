@@ -1,0 +1,194 @@
+"""``set_effect`` and ``add_effect`` check a rule's Effect options against the declaration.
+
+Driven like a rule, through the effect controls, against Effect packs and a
+scene laid out on disk with ``pack_tree``. What the builder received is read
+from ``CapturingEffectBuilder``; what keeps running, from the receipts and the
+frames the output receives.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from effects.effect import EffectConfig
+from engine.effect_options import EffectOptionError
+from engine.effects.admin import SceneView
+from engine.effects.builder import EffectBuilder
+from engine.effects.manager import EffectManager
+from engine.namespace import ActiveSceneNamespace
+from engine.pack_catalog import PackCatalog
+from engine.state import Scope
+from engine.tests.effects.helpers import CapturingEffectBuilder, SpyEffectOutput
+from engine.timer import Timer
+
+_CAPTURING = (
+    "from engine.tests.effects.helpers import CapturingEffectBuilder\n"
+    + "BUILD = CapturingEffectBuilder()\n"
+)
+
+_GLOW_OPTIONS = {
+    "color": {"type": "int", "default": 0xFFFFFF},
+    "speed": {"type": "float", "default": 0.5, "min": 0.0, "max": 1.0},
+    "label": {"type": "str"},
+}
+
+_GLOW_DECLARES = ("color", "label", "level", "speed")
+
+
+def _catalog(pack_tree) -> PackCatalog:
+    """Pack ``eo`` (``glow`` declares options, ``plain`` none); scene ``game`` with ``flash``."""
+    root = pack_tree.root("eo_card")
+    pack_tree.effect_pack(
+        root,
+        "eo",
+        items={"glow": _CAPTURING, "plain": _CAPTURING},
+        effects={"glow": {"options": _GLOW_OPTIONS}},
+    )
+    pack_tree.scene(root, "game", effects={"flash": _CAPTURING})
+    return pack_tree.scan_roots(root)
+
+
+def _manager(catalog: PackCatalog, output: SpyEffectOutput) -> EffectManager:
+    manager = EffectManager(ActiveSceneNamespace(catalog.effect_registry, {}), [output])
+    scene = catalog.scene_registry.get("game")
+    manager.enter_boot_scene(
+        SceneView(scene.local_effect_registry, {}, frozenset(catalog.effect_registry.names()))
+    )
+    return manager
+
+
+@pytest.fixture
+def catalog(pack_tree) -> PackCatalog:
+    return _catalog(pack_tree)
+
+
+@pytest.fixture
+def output() -> SpyEffectOutput:
+    return SpyEffectOutput(min_resolution=4, scopes=[Scope.PERSONAL])
+
+
+@pytest.fixture
+def manager(catalog: PackCatalog, output: SpyEffectOutput) -> EffectManager:
+    return _manager(catalog, output)
+
+
+def _built_config(catalog: PackCatalog, item: str) -> EffectConfig:
+    return _config_of(catalog.effect_registry.get("eo", item, EffectBuilder))
+
+
+def _config_of(builder: object) -> EffectConfig:
+    assert isinstance(builder, CapturingEffectBuilder)
+    assert builder.last_config is not None
+    return builder.last_config
+
+
+_BAD_OPTIONS = [
+    pytest.param({"label": "a", "colour": 0xFF0000}, "colour", id="unknown key"),
+    pytest.param({"label": "a", "speed": "fast"}, "speed", id="wrong type"),
+    pytest.param({"label": "a", "color": True}, "color", id="bool for an int"),
+    pytest.param({"color": 0xFF0000}, "label", id="missing required option"),
+    pytest.param({"label": "a", "level": 2.5}, "level", id="wrong type for level"),
+]
+
+
+@pytest.mark.parametrize(("options", "option"), _BAD_OPTIONS)
+def test_bad_options_raise_effect_option_error_naming_the_effect_option_and_declared_options(
+    manager: EffectManager, options: dict[str, object], option: str
+) -> None:
+    with pytest.raises(EffectOptionError) as excinfo:
+        manager.set_effect(Scope.PERSONAL, "eo.glow", options)
+
+    error = excinfo.value
+    assert (error.effect_name, error.option, error.declared) == ("eo.glow", option, _GLOW_DECLARES)
+    assert isinstance(error, ValueError)
+
+
+@pytest.mark.parametrize("start", ["set_effect", "add_effect"])
+@pytest.mark.parametrize(("options", "option"), _BAD_OPTIONS)
+def test_bad_options_leave_the_effects_already_in_scope_running(
+    manager: EffectManager,
+    output: SpyEffectOutput,
+    start: str,
+    options: dict[str, object],
+    option: str,
+) -> None:
+    running = manager.set_effect(Scope.PERSONAL, "eo.plain", {})
+
+    with pytest.raises(EffectOptionError):
+        getattr(manager, start)(Scope.PERSONAL, "eo.glow", options)
+    manager.update(Timer())
+
+    assert not running.is_stopped()
+    assert [key for key, _ in output.update_pixels_calls] == ["personal"]
+    assert output.clear_pixels_calls == []
+
+
+def test_the_builder_receives_declared_defaults_for_options_not_passed(
+    manager: EffectManager, catalog: PackCatalog
+) -> None:
+    manager.set_effect(Scope.PERSONAL, "eo.glow", {"label": "a"})
+
+    config = _built_config(catalog, "glow")
+    assert [config.get_option(name) for name in ("label", "color", "speed", "level")] == [
+        "a",
+        0xFFFFFF,
+        0.5,
+        1,
+    ]
+
+
+@pytest.mark.parametrize(("given", "built"), [(1.5, 1.0), (-0.25, 0.0), (1, 1.0)])
+def test_an_out_of_range_value_is_clamped_and_coerced_at_build(
+    manager: EffectManager, catalog: PackCatalog, given: object, built: float
+) -> None:
+    manager.set_effect(Scope.PERSONAL, "eo.glow", {"label": "a", "speed": given})
+
+    speed = _built_config(catalog, "glow").get_option("speed")
+    assert speed == built
+    assert isinstance(speed, float)
+
+
+@pytest.mark.parametrize(("given", "built"), [(None, 1), (7, 7), (0, 1), (11, 10)])
+def test_every_effect_accepts_level_undeclared_clamped_to_one_through_ten(
+    manager: EffectManager, catalog: PackCatalog, given: int | None, built: int
+) -> None:
+    options: dict[str, object] = {} if given is None else {"level": given}
+
+    manager.add_effect(Scope.PERSONAL, "eo.plain", options)
+
+    assert _built_config(catalog, "plain").get_option("level") == built
+
+
+def test_an_item_with_no_declaration_rejects_any_option_but_level(manager: EffectManager) -> None:
+    with pytest.raises(EffectOptionError) as excinfo:
+        manager.set_effect(Scope.PERSONAL, "eo.plain", {"color": 0xFF0000})
+
+    assert excinfo.value.declared == ("level",)
+
+
+def test_brightness_and_loudness_pass_as_receipt_fields_not_options(
+    manager: EffectManager,
+) -> None:
+    receipt = manager.set_effect(
+        Scope.PERSONAL, "eo.glow", {"label": "a", "brightness": 0.5, "loudness": 0.25}
+    )
+
+    assert (receipt.brightness, receipt.loudness) == (0.5, 0.25)
+
+
+def test_the_callers_options_dict_is_left_unchanged(manager: EffectManager) -> None:
+    options: dict[str, object] = {"label": "a", "speed": 3}
+
+    manager.set_effect(Scope.PERSONAL, "eo.glow", options)
+
+    assert options == {"label": "a", "speed": 3}
+
+
+def test_a_scene_local_effect_is_not_checked_until_scenes_declare_options(
+    manager: EffectManager, catalog: PackCatalog
+) -> None:
+    manager.set_effect(Scope.PERSONAL, "scene.flash", {"anything": "goes"})
+
+    builder = catalog.scene_registry.get("game").local_effect_registry.get("flash", EffectBuilder)
+    config = _config_of(builder)
+    assert (config.get_option("anything"), config.get_option("level")) == ("goes", 1)

@@ -12,8 +12,8 @@ class ProgressBuilder(EffectBuilder):
     """
 
     def __call__(self, name: str, config: EffectConfig) -> Effect:
-        color = config.get_option("color", 0xFFFFFF)
-        progress = config.get_option("progress", 0.0)
+        color = config.get_option("color")
+        progress = config.get_option("progress")
         return Effect(name=name, pixels=ProgressRenderer(ProgressLayer(progress), color))
 
 

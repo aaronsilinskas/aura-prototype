@@ -1117,6 +1117,16 @@ def test_clip_keyed_on_a_hand_made_twin_of_a_declared_verb_raises(pack_tree) -> 
         manager.set_effect(Scope.PERSONAL, "sfx.bang", {})
 
 
+# basic.pulse's options, as a wrapper passes them all to it: nothing fills
+# the inner effect's defaults until wrappers are checked against its declaration.
+def _pulse_look(brighten_duration: float = 0.5) -> str:
+    return (
+        "{'start_color': 0, 'end_color': 0xFFFFFF, "
+        + f"'brighten_duration': {brighten_duration}, 'on_duration': 0.5, "
+        + "'darken_duration': 0.5, 'off_duration': 0.5}"
+    )
+
+
 # A scene-local effect that reuses basic.pulse's pixels and keys a clip on
 # PulseEffect.PEAK without declaring any verb itself.
 _PULSE_WRAPPER_ITEM = (
@@ -1127,11 +1137,12 @@ _PULSE_WRAPPER_ITEM = (
     "_AUDIO = EffectAudio({PulseEffect.PEAK: AudioPlaybackConfig('sfx.boom', loop=False)})\n"
     "class _Wrapper(EffectBuilder):\n"
     "    def __call__(self, name, config):\n"
-    "        return Effect(name, pixels=PULSE(name, config).pixels, audio=_AUDIO)\n"
+    f"        look = config.with_options({_pulse_look()})\n"
+    "        return Effect(name, pixels=PULSE(name, look).pixels, audio=_AUDIO)\n"
     "BUILD = _Wrapper()\n"
 )
 
-# basic.pulse brightens for 0.5 s by default, so one 0.6 s tick crosses its peak.
+# The look brightens for 0.5 s, so one 0.6 s tick crosses its peak.
 _PAST_PULSE_PEAK = 0.6
 
 
@@ -1152,7 +1163,7 @@ def test_wrapper_may_key_clips_on_the_verbs_its_reused_pack_pixels_declare(pack_
 
 # A scene-local effect composing basic.pulse's pixels, with *options_source* fixed,
 # and a clip keyed on *verb*.
-def _composed_pulse_item(verb_source: str, options_source: str = "None") -> str:
+def _composed_pulse_item(verb_source: str, options_source: str = _pulse_look()) -> str:
     return (
         "from effects.effect import AudioPlaybackConfig, EffectAudio, EffectVerb\n"
         "from engine.effects.builder import ComposedEffectBuilder\n"
@@ -1184,11 +1195,11 @@ def test_composed_effect_with_fixed_options_plays_the_clip_keyed_on_its_base_pea
     pack_tree,
 ) -> None:
     output = SpyEffectOutput(min_resolution=10, scopes=[Scope.PERSONAL])
-    item = _composed_pulse_item("PulseEffect.PEAK", "{'brighten_duration': 0.2}")
+    item = _composed_pulse_item("PulseEffect.PEAK", _pulse_look(brighten_duration=0.2))
     manager, catalog = _make_clip_manager(pack_tree, {"warn": item}, [output])
     manager.set_effect(Scope.PERSONAL, "sfx.warn", {})
     timer = _make_timer()
-    timer.elapsed = 0.3  # past the fixed 0.2 s brighten, before the default 0.5 s one
+    timer.elapsed = 0.3  # past the fixed 0.2 s brighten, before the usual 0.5 s one
 
     manager.update(timer)
 

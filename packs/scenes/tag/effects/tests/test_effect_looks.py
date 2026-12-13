@@ -31,10 +31,11 @@ def test_ammo_empty_peaks_red_whatever_colors_the_caller_passes() -> None:
     assert _render(effect, elapsed=0.6) == [0xFF0000] * 4
 
 
-def test_hit_pulses_in_the_colors_the_caller_passes() -> None:
+def test_hit_pulses_black_to_white_whatever_colors_the_caller_passes() -> None:
     effect = hit.BUILD("scene.hit", EffectConfig(resolution=4, options=_GREEN_PULSE))
 
-    assert _render(effect) == [_GREEN] * 4
+    assert _render(effect) == [0x000000] * 4
+    assert _render(effect, elapsed=0.75) == [0xFFFFFF] * 4
 
 
 def _warning_pulse(options: dict[str, object]) -> Effect:
@@ -72,9 +73,3 @@ def test_warning_pulse_keeps_its_own_colors_and_split_whatever_the_caller_passes
 
     assert _render(_warning_pulse(caller_look), elapsed=0.5) == _HALF_GRAY
     assert _render(_warning_pulse(caller_look), elapsed=1.0) == _WHITE
-
-
-def test_warning_pulse_pulses_once_a_second_when_no_pulse_duration_is_passed() -> None:
-    assert _render(_warning_pulse({}), elapsed=0.25) == _HALF_GRAY
-    assert _render(_warning_pulse({}), elapsed=0.5) == _WHITE
-    assert _render(_warning_pulse({}), elapsed=1.25) == _HALF_GRAY

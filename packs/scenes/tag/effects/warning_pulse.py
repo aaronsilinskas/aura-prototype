@@ -1,8 +1,7 @@
 """Tag scene "warning_pulse" effect — looping countdown pulse with a blip + buzz on each peak.
 
-Built on ``basic.pulse``. Takes one option, ``pulse_duration``: seconds per
-pulse. The Starting rule always passes the ``warning_pulse_duration`` Setting;
-the 1-second default is only a fallback and does not track that Setting.
+Built on ``basic.pulse``. Takes one required option, ``pulse_duration``:
+seconds per pulse. The Starting rule passes the ``warning_pulse_duration`` Setting.
 
 The effect owns its look: any color or phase option a caller passes is
 overridden.
@@ -29,8 +28,6 @@ if TYPE_CHECKING:
 
 _pulse = PulseBuilder()
 
-_DEFAULT_PULSE_DURATION: Final = 1.0
-
 _BRIGHTEN_SHARE: Final = 0.5
 _DARKEN_SHARE: Final = 0.5
 
@@ -45,7 +42,7 @@ _WARNING_PULSE_HAPTIC: Final = EffectHaptic(
 
 class _Builder(EffectBuilder):
     def __call__(self, name: str, config: EffectConfig) -> Effect:
-        pulse = config.get_option("pulse_duration", _DEFAULT_PULSE_DURATION)
+        pulse = config.get_option("pulse_duration")
         look: dict[str, object] = {
             "start_color": 0x000000,
             "end_color": 0xFFFFFF,

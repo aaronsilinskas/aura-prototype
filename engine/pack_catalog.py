@@ -4,6 +4,7 @@ from __future__ import annotations
 
 __all__ = [
     "DuplicateNameError",
+    "EffectOptionDeclarationError",
     "IncompatiblePackError",
     "MalformedManifestError",
     "MalformedSceneError",
@@ -13,6 +14,7 @@ __all__ = [
     "PackCatalog",
     "PackScanError",
     "ReservedNameError",
+    "ReservedOptionError",
     "SceneDeclarationError",
     "SettingOverrideError",
     "SettingOverrides",
@@ -27,15 +29,18 @@ import sys
 
 import engine._path as _path
 from engine.capabilities import UnknownCapabilityError, unknown_capabilities
+from engine.effect_options import LEVEL
 from engine.packs import PackRegistry, _PackEntry, scan_item_names
 from engine.scan_error import PackScanError
 from engine.scene import PackReference, Scene, SceneLocalRegistry, SceneRegistry
 from engine.settings import (
     SCENE_NAMESPACE,
+    OptionDeclaration,
     SettingDeclaration,
     Settings,
     SettingValueError,
     parse_declarations,
+    parse_option_declaration,
     resolve_settings,
 )
 from engine.version import Version
@@ -55,6 +60,9 @@ _PACK_REFERENCE_KEYS = ("name", "version", "settings")
 
 # The attribute each kind's items export, in packs and scenes alike.
 _EXPORT_ATTR = {"effects": "BUILD", "rules": "RULE"}
+
+# The keys an Effect pack's manifest may give one item under its ``effects`` section.
+_EFFECT_ITEM_KEYS = ("options",)
 
 # The Pack manifest each kind's packs carry; a folder without one is not a pack.
 _MANIFEST_NAME = {"effects": "effects.json", "rules": "rules.json"}
@@ -108,6 +116,31 @@ class MalformedManifestError(PackScanError):
         self.path = path
         self.reason = reason
         super().__init__(f"Malformed pack manifest '{path}': {reason}")
+
+
+class EffectOptionDeclarationError(PackScanError):
+    """An Effect pack's manifest declares an **Effect option** badly (ADR-0018).
+
+    *effect* is the item's bare name, *option* the declared option's name.
+    """
+
+    def __init__(self, path: str, effect: str, option: str, reason: str) -> None:
+        self.path = path
+        self.effect = effect
+        self.option = option
+        self.reason = reason
+        super().__init__(
+            f"Effect '{effect}' in '{path}' declares option '{option}' badly: {reason}"
+        )
+
+
+class ReservedOptionError(EffectOptionDeclarationError):
+    """An Effect pack's manifest declares ``level``, which the engine reserves."""
+
+    def __init__(self, path: str, effect: str, option: str) -> None:
+        super().__init__(
+            path, effect, option, "the engine reserves it, and every effect accepts it undeclared"
+        )
 
 
 class MalformedSceneError(PackScanError):
@@ -452,23 +485,27 @@ def _scan_packs(root: str, root_name: str, kind: str, packs: list[_PackEntry]) -
             if entry.name == name:
                 raise DuplicateNameError(name, entry.source_path, pack_dir)
         manifest = _read_manifest(manifest_path)
+        item_names = scan_item_names(pack_dir)
         if kind == "effects":
             _reject_effect_manifest_keys(manifest, manifest_path)
             declarations: dict[str, SettingDeclaration] = {}
             requires: frozenset[str] = frozenset()
+            effect_options = _read_effect_options(manifest, manifest_path, item_names)
         else:
             declarations = read_manifest_declarations(manifest, manifest_path)
             requires = _read_requires(manifest, manifest_path, MalformedManifestError)
+            effect_options = {}
         version = _parse_version(manifest.get("version"), manifest_path)
         packs.append(
             _PackEntry(
                 name=name,
                 version=version,
                 module_prefix=root_name + "." + kind + "." + name,
-                item_names=scan_item_names(pack_dir),
+                item_names=item_names,
                 source_path=pack_dir,
                 declarations=declarations,
                 requires=requires,
+                effect_options=effect_options,
             )
         )
 
@@ -483,6 +520,59 @@ def _reject_effect_manifest_keys(manifest: dict, path: str) -> None:
         raise MalformedManifestError(path, "an effect pack cannot list 'requires'")
     if "settings" in manifest:
         raise MalformedManifestError(path, "an effect pack cannot declare 'settings'")
+
+
+def _read_effect_options(
+    manifest: dict, path: str, item_names: set[str]
+) -> dict[str, dict[str, OptionDeclaration]]:
+    """Return each item's Effect option declarations from the *manifest*'s ``effects`` section.
+
+    An item the section leaves out declares no options.
+
+    Raises:
+        MalformedManifestError: the section, or an item's entry in it, is not
+            shaped ``{item: {"options": {name: declaration}}}``, or names no
+            item of the pack.
+        EffectOptionDeclarationError: a declaration is malformed.
+        ReservedOptionError: an item declares ``level``.
+    """
+    section = manifest.get("effects", {})
+    if not isinstance(section, dict):
+        raise MalformedManifestError(path, "'effects' is not an object")
+    effect_options: dict[str, dict[str, OptionDeclaration]] = {}
+    for effect, entry in section.items():
+        if effect not in item_names:
+            raise MalformedManifestError(
+                path, f"'effects' names {effect!r}, not an item of the pack"
+            )
+        if not isinstance(entry, dict):
+            raise MalformedManifestError(path, f"'effects' entry {effect!r} is not an object")
+        for key in entry:
+            if key not in _EFFECT_ITEM_KEYS:
+                raise MalformedManifestError(
+                    path, f"'effects' entry {effect!r} has unknown key {key!r}"
+                )
+        options = entry.get("options", {})
+        if not isinstance(options, dict):
+            raise MalformedManifestError(
+                path, f"'effects' entry {effect!r} 'options' is not an object"
+            )
+        effect_options[effect] = _read_option_declarations(path, effect, options)
+    return effect_options
+
+
+def _read_option_declarations(
+    path: str, effect: str, options: dict
+) -> dict[str, OptionDeclaration]:
+    declarations: dict[str, OptionDeclaration] = {}
+    for option, raw in options.items():
+        if option == LEVEL:
+            raise ReservedOptionError(path, effect, option)
+        try:
+            declarations[option] = parse_option_declaration(option, raw)
+        except ValueError as exc:
+            raise EffectOptionDeclarationError(path, effect, option, str(exc)) from exc
+    return declarations
 
 
 def _scan_scenes(

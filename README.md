@@ -224,7 +224,8 @@ imported only when first used.
 
 - **Effect pack**: manifest `effects.json`; each `.py` file exports `BUILD`, a
   `(name, config) → Effect` callable. Effects are named `"pack.effect"`, e.g.
-  `"elements.fire"`.
+  `"elements.fire"`. Its manifest's `effects` section declares each effect's
+  **Effect options**, which `set_effect` checks.
 - **Rule pack**: manifest `rules.json`; each `.py` file exports `RULE`, a
   `GameRule` instance. Its manifest can also declare **Settings** and the
   **Capabilities** the rules need:

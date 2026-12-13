@@ -22,19 +22,14 @@ def test_config_clamps_resolution_below_one_to_one() -> None:
 def test_get_option_returns_stored_value_for_present_key() -> None:
     config = EffectConfig(resolution=10, options={"color": "red"})
 
-    assert config.get_option("color", "blue") == "red"
+    assert config.get_option("color") == "red"
 
 
-def test_get_option_returns_default_for_absent_key() -> None:
+def test_get_option_raises_key_error_for_an_absent_key() -> None:
     config = EffectConfig(resolution=10, options={"color": "red"})
 
-    assert config.get_option("level", 3) == 3
-
-
-def test_get_option_returns_default_when_no_options_were_provided() -> None:
-    config = EffectConfig(resolution=10)
-
-    assert config.get_option("color", "blue") == "blue"
+    with pytest.raises(KeyError):
+        config.get_option("level")
 
 
 def test_with_options_replaces_the_given_keys_and_keeps_the_others() -> None:
@@ -42,8 +37,8 @@ def test_with_options_replaces_the_given_keys_and_keeps_the_others() -> None:
 
     copy = config.with_options({"color": "white"})
 
-    assert copy.get_option("color", "") == "white"
-    assert copy.get_option("speed", 0) == 2
+    assert copy.get_option("color") == "white"
+    assert copy.get_option("speed") == 2
 
 
 def test_with_options_keeps_the_resolution_and_listeners() -> None:
@@ -62,8 +57,9 @@ def test_with_options_leaves_the_original_config_unchanged() -> None:
 
     config.with_options({"color": "white", "speed": 2})
 
-    assert config.get_option("color", "") == "red"
-    assert config.get_option("speed", 0) == 0
+    assert config.get_option("color") == "red"
+    with pytest.raises(KeyError):
+        config.get_option("speed")
 
 
 def test_notify_listeners_is_silent_when_no_listeners_are_registered() -> None:
