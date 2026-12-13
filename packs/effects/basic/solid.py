@@ -26,7 +26,7 @@ class SolidBuilder(EffectBuilder):
     """Builds a :class:`Solid` from the ``color`` option."""
 
     def __call__(self, name: str, config: EffectConfig) -> Effect:
-        color = config.get_option("color", 0xFFFFFF)
+        color = config.get_option("color")
         return Effect(name=name, pixels=Solid(color))
 
 

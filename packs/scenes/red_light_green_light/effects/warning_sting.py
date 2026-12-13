@@ -1,10 +1,9 @@
 """RLGL scene "warning_sting" effect — looping warning pulse with a sting + click on each peak.
 
-Built on ``basic.pulse``. Takes one option, ``pulse_duration``: seconds per
-pulse. The rule behind Red Warning and Green Warning always passes the Game
+Built on ``basic.pulse``. Takes one required option, ``pulse_duration``:
+seconds per pulse. The rule behind Red Warning and Green Warning passes the Game
 Level's duration, scaled between the ``warning_pulse_max`` and
-``warning_pulse_min`` Settings; the 1-second default is only a fallback and
-does not track those Settings.
+``warning_pulse_min`` Settings.
 
 The effect owns its look, with no off phase so one pulse runs straight into
 the next. Any color or phase option a caller passes is overridden.
@@ -31,8 +30,6 @@ if TYPE_CHECKING:
 
 _pulse = PulseBuilder()
 
-_DEFAULT_PULSE_DURATION: Final = 1.0
-
 _BRIGHTEN_SHARE: Final = 0.3
 _ON_SHARE: Final = 0.4
 _DARKEN_SHARE: Final = 0.3
@@ -48,7 +45,7 @@ _WARNING_STING_HAPTIC: Final = EffectHaptic(
 
 class _Builder(EffectBuilder):
     def __call__(self, name: str, config: EffectConfig) -> Effect:
-        pulse = config.get_option("pulse_duration", _DEFAULT_PULSE_DURATION)
+        pulse = config.get_option("pulse_duration")
         look: dict[str, object] = {
             "start_color": 0x000000,
             "end_color": 0xFFFF00,

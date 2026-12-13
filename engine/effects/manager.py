@@ -8,6 +8,7 @@ from effects.effect import (
     PixelBuffer,
     ResolvedClip,
 )
+from engine.effect_options import check_options
 from engine.effects.admin import EffectAdmin, HeldEffects, SceneView
 from engine.effects.merge import SPLIT
 from engine.events import EffectEvent
@@ -222,20 +223,26 @@ class EffectManager(EffectControls, EffectAdmin):
         name: str,
         options: dict[str, object],
     ) -> EffectManager._EffectEntry:
-        """Construct an Effect for the named effect, check its verb keys, and resolve its clips.
+        """Build the named effect from checked options, check its verb keys, and resolve its clips.
 
-        Every verb's clip is resolved now, not when the verb first fires, so
-        a misspelled clip on a rarely fired verb fails here too. Nothing is
+        The builder receives *options* checked against the effect's declared
+        **Effect options**, clamped and with defaults filled. Every verb's
+        clip is resolved now, not when the verb first fires, so a misspelled
+        clip on a rarely fired verb fails here too. Nothing is
         cached: each build resolves afresh against the active scene.
 
         Raises:
             RegistryError: the effect name, or one of the built effect's clip
                 names, does not resolve in the active scene namespace (see
                 ``ActiveSceneNamespace.resolve_effect`` and ``resolve_clip``).
+            EffectOptionError: an option is undeclared or of the wrong type,
+                or a required one is missing.
             VerbKeyError: a ``clips`` or ``patterns`` key is not a verb the
                 effect emits, or a ``clips`` key is ``EffectVerb.STOP``.
         """
         builder, pack_name, effect_name = self._namespace.resolve_effect(name)
+        declarations = self._namespace.option_declarations(pack_name, effect_name)
+        options = check_options(pack_name + "." + effect_name, declarations, options)
 
         receipt = EffectReceipt(self._next_id)
         self._next_id += 1
@@ -411,7 +418,8 @@ class EffectManager(EffectControls, EffectAdmin):
         """Replace any running effect(s) in scope and start this one.
 
         The new effect is built before anything in scope is stopped, so a
-        name that fails to resolve raises with the scope left as it was.
+        name that fails to resolve, or options that fail their check, raise
+        with the scope left as it was.
         """
         scope_key_set = set(scope.keys)
         entry = self._build_effect(scope_key_set, name, options)

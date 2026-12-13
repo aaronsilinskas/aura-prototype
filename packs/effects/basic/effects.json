@@ -1,1 +1,70 @@
-{"version": "1.1"}
+{
+  "version": "1.2",
+  "effects": {
+    "progress": {
+      "options": {
+        "color": {
+          "type": "int",
+          "default": 16777215,
+          "live": true,
+          "description": "Packed RGB color of the fill."
+        },
+        "progress": {
+          "type": "float",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 1.0,
+          "live": true,
+          "description": "Share of the strip filled, from first pixel to last."
+        }
+      }
+    },
+    "pulse": {
+      "options": {
+        "start_color": {
+          "type": "int",
+          "default": 0,
+          "description": "Packed RGB color at the bottom of the pulse."
+        },
+        "end_color": {
+          "type": "int",
+          "default": 16777215,
+          "description": "Packed RGB color at the peak of the pulse."
+        },
+        "brighten_duration": {
+          "type": "float",
+          "default": 0.5,
+          "min": 0.0,
+          "description": "Seconds to fade from start_color to end_color."
+        },
+        "on_duration": {
+          "type": "float",
+          "default": 0.5,
+          "min": 0.0,
+          "description": "Seconds to hold end_color."
+        },
+        "darken_duration": {
+          "type": "float",
+          "default": 0.5,
+          "min": 0.0,
+          "description": "Seconds to fade back to start_color."
+        },
+        "off_duration": {
+          "type": "float",
+          "default": 0.5,
+          "min": 0.0,
+          "description": "Seconds to hold start_color."
+        }
+      }
+    },
+    "solid": {
+      "options": {
+        "color": {
+          "type": "int",
+          "default": 16777215,
+          "description": "Packed RGB color of every pixel."
+        }
+      }
+    }
+  }
+}

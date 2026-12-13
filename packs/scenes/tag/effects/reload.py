@@ -21,12 +21,11 @@ _RELOAD_AUDIO = EffectAudio(
 )
 
 _COLOR: Final = 0xFF0000
-_DEFAULT_DURATION: Final = 3.0
 
 
 class _Builder(EffectBuilder):
     def __call__(self, name: str, config: EffectConfig) -> Effect:
-        duration = config.get_option("duration", _DEFAULT_DURATION)
+        duration = config.get_option("duration")
         layer = ProgressLayer(0.0)
         pixels = ProgressFillEffect(layer, color=_COLOR, duration=duration)
         return Effect(name=name, pixels=pixels, audio=_RELOAD_AUDIO)

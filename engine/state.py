@@ -290,11 +290,21 @@ class EffectControls:
     """
 
     def set_effect(self, scope: ScopeValue, name: str, options: dict[str, object]) -> EffectReceipt:
-        """Stop any effect(s) currently running in scope, then start name."""
+        """Stop any effect(s) currently running in scope, then start name.
+
+        Raises:
+            EffectOptionError: *options* fail the effect's declared Effect
+                options; nothing in scope stops (ADR-0018).
+        """
         raise NotImplementedError
 
     def add_effect(self, scope: ScopeValue, name: str, options: dict[str, object]) -> EffectReceipt:
-        """Start name in scope without stopping existing effects."""
+        """Start name in scope without stopping existing effects.
+
+        Raises:
+            EffectOptionError: *options* fail the effect's declared Effect
+                options (ADR-0018).
+        """
         raise NotImplementedError
 
     def stop_effect(self, scope: ScopeValue) -> None:

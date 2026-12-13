@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from effects.effect import EffectConfig, EffectVerb
+from packs.tests.effect_options_helper import declared_config
 
 
 def _config(options: dict | None = None, listeners: list | None = None) -> EffectConfig:
-    return EffectConfig(resolution=16, options=options or {}, listeners=listeners or [])
+    return declared_config("basic.pulse", options, listeners=listeners)
 
 
 def _build(options: dict | None = None, listeners: list | None = None):

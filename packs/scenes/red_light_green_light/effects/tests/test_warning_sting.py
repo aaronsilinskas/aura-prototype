@@ -83,9 +83,3 @@ def test_warning_sting_keeps_its_own_colors_and_split_whatever_the_caller_passes
 
     assert _color_at(_sting(caller_look), 0.3) == _HALF_YELLOW
     assert _color_at(_sting(caller_look), 1.0) == _YELLOW
-
-
-def test_warning_sting_pulses_once_a_second_when_no_pulse_duration_is_passed() -> None:
-    assert _color_at(_sting({}), 0.15) == _HALF_YELLOW
-    assert _color_at(_sting({}), 0.5) == _YELLOW
-    assert _color_at(_sting({}), 1.15) == _HALF_YELLOW

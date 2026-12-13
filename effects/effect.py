@@ -4,9 +4,7 @@ TYPE_CHECKING = False
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator
-    from typing import Final, TypeAlias, TypeVar
-
-    T = TypeVar("T")
+    from typing import Any, Final, TypeAlias
 
 
 class EffectVerb:
@@ -195,15 +193,17 @@ class EffectConfig:
         self._options = options if options is not None else {}
         self.listeners = listeners if listeners is not None else []
 
-    def get_option(self, key: str, default: T) -> T:
-        """Return the option stored at ``key``, or ``default`` if absent.
+    def get_option(self, key: str) -> Any:
+        """Return the **Effect option** stored at ``key``.
 
-        The returned value is not coerced; it is assumed to match the type
-        of ``default`` based on the caller's contract with the option.
+        The engine checks the options against the effect's declaration before
+        it builds the effect, so the value has the declared type and every
+        option with a default is present.
+
+        Raises:
+            KeyError: no option ``key`` was given or filled from its default.
         """
-        if key in self._options:
-            return self._options[key]  # type: ignore[return-value]  # typed like default by contract
-        return default
+        return self._options[key]
 
     def with_options(self, options: dict[str, object]) -> EffectConfig:
         """Return a copy whose *options* replace this config's for those keys.

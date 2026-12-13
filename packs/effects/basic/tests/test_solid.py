@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 from effects.effect import EffectConfig, PixelBuffer
+from packs.tests.effect_options_helper import declared_config
 
 
 def _config(color: int | None = None) -> EffectConfig:
     options: dict = {}
     if color is not None:
         options["color"] = color
-    return EffectConfig(resolution=16, options=options)
+    return declared_config("basic.solid", options)
 
 
 def _render(pixel_count: int = 4, color: int | None = None):
@@ -48,7 +49,7 @@ def test_solid_stores_partial_color_unscaled() -> None:
 def test_solid_ignores_brightness_option() -> None:
     from packs.effects.basic.solid import BUILD
 
-    config = EffectConfig(resolution=16, options={"color": 0xFFFFFF, "brightness": 0.5})
+    config = declared_config("basic.solid", {"color": 0xFFFFFF, "brightness": 0.5})
     effect = BUILD("basic.solid", config)
     buf = PixelBuffer(4)
     assert effect.pixels is not None
@@ -60,8 +61,7 @@ def test_solid_ignores_brightness_option() -> None:
 def test_solid_no_color_option_defaults_to_white() -> None:
     from packs.effects.basic.solid import BUILD
 
-    config = EffectConfig(resolution=16)
-    effect = BUILD("basic.solid", config)
+    effect = BUILD("basic.solid", _config())
     buf = PixelBuffer(4)
     assert effect.pixels is not None
     effect.pixels.render(buf)
