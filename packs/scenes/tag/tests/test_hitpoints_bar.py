@@ -23,6 +23,7 @@ from packs.scenes.tag.tests.helpers import GREEN, tag_shot
 from packs.tests.frame_hashes import scan
 
 _PIXELS = 10
+_DAMAGE = 2
 _PERSONAL = Scope.PERSONAL.keys[0]
 
 
@@ -47,7 +48,7 @@ def test_a_hit_sets_the_running_hitpoints_bar_without_rebuilding_it() -> None:
     tag = tag_shot(
         settings.get_int("scene", "expected_team"),
         settings.get_int("scene", "expected_player"),
-        damage=2,
+        damage=_DAMAGE,
     )
     state.queue_event(NetworkEvents.IRReceived(tag, 1.0, 0))
     run.tick(TICK)  # Playing's on_enter starts the bar, then the first hit lands
@@ -60,5 +61,5 @@ def test_a_hit_sets_the_running_hitpoints_bar_without_rebuilding_it() -> None:
     assert bar is not None
     assert tag_state(state).hitpoints_receipt is bar
     assert not bar.is_stopped()
-    lit = _PIXELS - 4 * _PIXELS // settings.get_int("scene", "starting_hitpoints")
+    lit = _PIXELS - 2 * _DAMAGE * _PIXELS // settings.get_int("scene", "starting_hitpoints")
     assert strip.frames[_PERSONAL] == [GREEN] * lit + [0] * (_PIXELS - lit)

@@ -36,7 +36,7 @@ class ProgressRenderer(EffectPixels):
     def set_option(self, name: str, value: object) -> None:
         if name == "progress":
             self._layer.set_progress(value)  # type: ignore[arg-type]  # a float, as declared
-        else:
+        elif name == "color":
             self._set_color(value)  # type: ignore[arg-type]  # an int, as declared
 
     def update(self, elapsed: float) -> None:

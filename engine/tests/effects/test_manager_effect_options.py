@@ -126,6 +126,7 @@ _BAD_OPTIONS = [
     pytest.param({"label": "a", "colour": 0xFF0000}, "colour", id="unknown key"),
     pytest.param({"label": "a", "speed": "fast"}, "speed", id="wrong type"),
     pytest.param({"label": "a", "color": True}, "color", id="bool for an int"),
+    pytest.param({"label": "a", "speed": float("nan")}, "speed", id="nan for a float"),
     pytest.param({"color": 0xFF0000}, "label", id="missing required option"),
     pytest.param({"label": "a", "level": 2.5}, "level", id="wrong type for level"),
 ]

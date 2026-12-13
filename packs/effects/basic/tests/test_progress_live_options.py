@@ -89,7 +89,7 @@ def test_an_int_progress_is_accepted_as_a_float(controls, strip) -> None:
 @pytest.mark.parametrize(
     ("value", "lit"), [(1.0000001, _PIXELS), (-0.2, 0)], ids=["above max", "below min"]
 )
-def test_an_out_of_range_value_clamps_at_build_and_at_update_alike(
+def test_an_out_of_range_value_clamps_at_build_and_at_set_option_alike(
     controls, strip, value: float, lit: int
 ) -> None:
     _progress_bar(controls, value)
@@ -122,11 +122,14 @@ def test_set_option_on_an_option_that_is_not_live_raises_listing_the_live_option
     assert (error.effect_name, error.option, error.declared) == (effect, option, live)
 
 
-def test_set_option_of_the_wrong_type_raises_and_leaves_the_fill(controls, strip) -> None:
+@pytest.mark.parametrize("value", ["full", float("nan")], ids=["a str", "nan"])
+def test_set_option_of_a_value_it_cannot_take_raises_and_leaves_the_fill(
+    controls, strip, value: object
+) -> None:
     receipt = _progress_bar(controls)
 
     with pytest.raises(EffectOptionError) as excinfo:
-        receipt.set_option("progress", "full")
+        receipt.set_option("progress", value)
 
     assert excinfo.value.option == "progress"
     assert _frame(controls, strip) == _bar(5, _GREEN)

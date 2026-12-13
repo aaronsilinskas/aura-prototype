@@ -84,7 +84,7 @@ class LiveOptions:
         if declaration is None or not declaration.live:
             problem = "is not declared" if declaration is None and name != LEVEL else "is not live"
             raise EffectOptionError(self._effect_name, name, problem, self._live, live=True)
-        if not declaration.accepts(value):
+        if not _accepts(declaration, value):
             raise EffectOptionError(
                 self._effect_name,
                 name,
@@ -146,7 +146,7 @@ def _check_one(
         checked[name] = declaration.coerce(declaration.default)
         return
     value = checked[name]
-    if not declaration.accepts(value):
+    if not _accepts(declaration, value):
         raise EffectOptionError(
             effect_name,
             name,
@@ -154,6 +154,11 @@ def _check_one(
             _names(declarations),
         )
     checked[name] = declaration.clamp(declaration.coerce(value))
+
+
+def _accepts(declaration: OptionDeclaration, value: object) -> bool:
+    """Whether *value* has the declared type and, a float, is not NaN, which no range clamps."""
+    return declaration.accepts(value) and value == value
 
 
 def _names(declarations: dict[str, OptionDeclaration]) -> tuple[str, ...]:
