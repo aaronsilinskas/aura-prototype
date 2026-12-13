@@ -125,7 +125,7 @@ A map of where the major types live. Authoritative term meanings are in [`GLOSSA
 | Type | Lives in | Role |
 |------|----------|------|
 | `EffectConfig` | `effects/effect.py` | Resolution, options, and listeners for one render pass |
-| `PixelBuffer` | `effects/effect.py` | List-backed in-memory pixel buffer of packed RGB values |
+| `PixelBuffer` | `effects/effect.py` | List-backed in-memory pixel buffer of packed RGB values; its `raw` list is the engine's internal pixel seam |
 | `EffectVerb` | `effects/effect.py` | Key for an effect's clips and patterns; the engine owns `START`/`STOP`, and each effect declares its own custom verbs |
 | `Effect` | `effects/effect.py` | The **Effect**; builders return plain instances |
 | `Layer` | `effects/layers/layer.py` | Base class of every **Layer** |
@@ -265,6 +265,7 @@ Rules an agent must not break, in every package, `scripts/` included.
 - **One level interpolation** — **Game Level** and **Effect Level** values scale through `level_lerp` alone; never add a second (`engine/lerp.py`, `effects/level.py`)
 - **One scan** — only the **PackCatalog** scans packs, scenes and sounds, and nothing re-checks a scene's declarations at load time (`engine/pack_catalog.py`)
 - **One boot** — the **Scene boot** is the only boot, for the device, tests and examples; no call site sequences its steps (`app/scene_composition.py`)
+- **Only engine code reaches a `PixelBuffer`'s raw list** — the merge (`engine/effects/merge.py`) and the pixel outputs (`hardware/`) read and write `PixelBuffer.raw` to skip a call per pixel; pack code uses the item methods, which `packs/tests/test_raw_pixel_seam.py` enforces (`effects/effect.py`, ADR-0019)
 - **The frame-rate sweep restores `aura-device.json`** — it resizes the device's config per run and always puts the original back (`scripts/frame_rate_sweep.py`)
 - **A Deploy plan is decided once** — carrying it out never re-checks a flag or re-decides what the plan holds (`scripts/deploy.py`)
 

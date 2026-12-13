@@ -136,7 +136,7 @@ class RecordingPixels(EffectOutput):
         return PixelBuffer(len(self.frames[scope_key]))
 
     def update_pixels(self, scope_key: str, buffer: PixelBuffer) -> None:
-        self.frames[scope_key] = list(buffer)
+        self.frames[scope_key] = buffer.raw[:]
 
     def clear_pixels(self, scope_key: str) -> None:
         self.frames[scope_key] = [0] * len(self.frames[scope_key])

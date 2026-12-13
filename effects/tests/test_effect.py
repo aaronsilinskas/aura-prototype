@@ -213,12 +213,12 @@ def test_capacity_is_unchanged_after_resize_calls() -> None:
 
 def test_resize_does_not_reallocate_the_backing_list() -> None:
     buf = PixelBuffer(5)
-    backing_list_id = id(buf._pixels)
+    backing_list_id = id(buf.raw)
 
     buf.resize(2)
     buf.resize(5)
 
-    assert id(buf._pixels) == backing_list_id
+    assert id(buf.raw) == backing_list_id
 
 
 def test_indexing_still_reaches_positions_beyond_shrunken_logical_length() -> None:

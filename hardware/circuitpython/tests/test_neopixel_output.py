@@ -8,24 +8,17 @@ Uses in-memory fake strips to verify routing; no neopixel hardware import needed
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, call
-
 import pytest
 
 from effects.effect import PixelBuffer
-
-
-def _make_strip(count: int) -> MagicMock:
-    strip = MagicMock()
-    strip.__len__ = MagicMock(return_value=count)
-    return strip
+from hardware.circuitpython.tests.conftest import fake_strip
 
 
 def _make_output(scope_key: str = "personal", count: int = 5):
     """Build a NeoPixelEffectOutput with a mock strip (single full-strip segment)."""
     from hardware.circuitpython.neopixel_output import NeoPixelEffectOutput
 
-    strip = _make_strip(count)
+    strip = fake_strip(count)
     scope_pixels = {scope_key: range(0, count)}
     output = NeoPixelEffectOutput(strip, scope_pixels)
     return output, strip
@@ -46,7 +39,7 @@ def test_an_empty_scope_pixels_mapping_is_rejected_with_an_error_naming_it() -> 
     from hardware.circuitpython.neopixel_output import NeoPixelEffectOutput
 
     with pytest.raises(ValueError, match="scope_pixels"):
-        NeoPixelEffectOutput(_make_strip(5), {})
+        NeoPixelEffectOutput(fake_strip(5), {})
 
 
 def test_min_resolution_equals_strip_count() -> None:
@@ -69,13 +62,13 @@ def test_update_pixels_writes_the_single_buffer_verbatim() -> None:
 
     output.update_pixels("personal", buf)
 
-    strip.__setitem__.assert_has_calls([call(0, 0xAAAAAA), call(1, 0xBBBBBB)])
+    assert strip == [0xAAAAAA, 0xBBBBBB]
 
 
 def test_update_pixels_routes_a_non_zero_start_segment_to_offset_indices() -> None:
     from hardware.circuitpython.neopixel_output import NeoPixelEffectOutput
 
-    strip = _make_strip(5)
+    strip = fake_strip(5, fill=0x777777)
     output = NeoPixelEffectOutput(strip, {"personal": range(2, 5)})
 
     buf = PixelBuffer(3)
@@ -85,13 +78,13 @@ def test_update_pixels_routes_a_non_zero_start_segment_to_offset_indices() -> No
 
     output.update_pixels("personal", buf)
 
-    strip.__setitem__.assert_has_calls([call(2, 0xFF0000), call(3, 0x00FF00), call(4, 0x0000FF)])
+    assert strip == [0x777777, 0x777777, 0xFF0000, 0x00FF00, 0x0000FF]
 
 
 def test_update_pixels_on_one_scope_leaves_another_scope_segment_untouched() -> None:
     from hardware.circuitpython.neopixel_output import NeoPixelEffectOutput
 
-    strip = _make_strip(5)
+    strip = fake_strip(5, fill=0x777777)
     output = NeoPixelEffectOutput(strip, {"personal": range(0, 2), "directional": range(2, 5)})
 
     buf = PixelBuffer(2)
@@ -100,16 +93,16 @@ def test_update_pixels_on_one_scope_leaves_another_scope_segment_untouched() -> 
 
     output.update_pixels("personal", buf)
 
-    written = {c.args[0] for c in strip.__setitem__.call_args_list}
-    assert written == {0, 1}
+    assert strip[2:] == [0x777777] * 3
 
 
 def test_clear_pixels_writes_zeros_to_strip() -> None:
     output, strip = _make_output(count=3)
+    strip[:] = [0x777777] * 3
 
     output.clear_pixels("personal")
 
-    strip.__setitem__.assert_has_calls([call(0, 0), call(1, 0), call(2, 0)])
+    assert strip == [0, 0, 0]
 
 
 def test_flush_calls_show_on_its_strip() -> None:
@@ -117,4 +110,4 @@ def test_flush_calls_show_on_its_strip() -> None:
 
     output.flush()
 
-    strip.show.assert_called_once()
+    assert strip.shows == 1
