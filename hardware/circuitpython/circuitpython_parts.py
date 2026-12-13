@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from adafruit_is31fl3741.adafruit_rgbmatrixqt import Adafruit_RGBMatrixQT
     from adafruit_lis3dh import LIS3DH_I2C
     from adafruit_mmc56x3 import MMC5603
+    from adafruit_pixelbuf import PixelBuf
 
     from hardware.circuitpython.audio_output import AudioEffectOutput
     from hardware.circuitpython.drv2605_output import Drv2605EffectOutput
@@ -247,6 +248,29 @@ def _make_writer(pin: microcontroller.Pin) -> tuple[PulseWriter, str]:
     return PioPulseWriter(make_state_machine(pin)), "pio"
 
 
+def _make_strip(pin: microcontroller.Pin, strip: NeoPixelStripConfig) -> PixelBuf:
+    """Return the strip driver the silicon supports for *strip* on *pin*.
+
+    On PIO silicon ``show()`` hands the frame to the strip's own state machine
+    by DMA and returns; the stock ``neopixel`` driver, which any other board
+    uses, blocks while the frame clocks out (``docs/perf/frame-rate.md``).
+    """
+    if not _has_pio():
+        import neopixel
+
+        return neopixel.NeoPixel(
+            pin,
+            strip.count,
+            pixel_order=strip.order,
+            brightness=strip.brightness,
+            auto_write=False,
+        )
+
+    from hardware.circuitpython.pio_neopixel import PioNeoPixel
+
+    return PioNeoPixel(pin, strip.count, pixel_order=strip.order, brightness=strip.brightness)
+
+
 def _board_id() -> str:
     """Return the running board's ``board.board_id``.
 
@@ -308,16 +332,7 @@ class CircuitPythonParts(DeviceParts):
         return IS31FL3741EffectOutput(matrix, cols=pixels.cols, scope_rows=pixels.scope_rows)
 
     def neopixel_strip(self, strip: NeoPixelStripConfig, pin: PinRef) -> NeoPixelEffectOutput:
-        import neopixel
-
-        driver = neopixel.NeoPixel(
-            self._pin(pin),
-            strip.count,
-            pixel_order=strip.order,
-            brightness=strip.brightness,
-            auto_write=False,
-        )
-        return NeoPixelEffectOutput(driver, strip.scope_pixels)
+        return NeoPixelEffectOutput(_make_strip(self._pin(pin), strip), strip.scope_pixels)
 
     def button_reader(self, pin: PinRef) -> Callable[[], bool]:
         button = digitalio.DigitalInOut(self._pin(pin))
