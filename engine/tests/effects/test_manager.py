@@ -1709,18 +1709,19 @@ def test_add_effect_transfers_brightness_from_options(pack_tree) -> None:
     assert receipt.brightness == 0.75
 
 
-def test_set_effect_rejects_out_of_range_brightness_option(pack_tree) -> None:
+@pytest.mark.parametrize(
+    ("options", "brightness", "loudness"),
+    [({"brightness": 1.5}, 1.0, 1.0), ({"loudness": -0.1}, 1.0, 0.0)],
+    ids=["brightness above one", "loudness below zero"],
+)
+def test_set_effect_clamps_out_of_range_brightness_and_loudness_options(
+    pack_tree, options: dict[str, object], brightness: float, loudness: float
+) -> None:
     manager = _make_manager(registry=_make_stub_registry(pack_tree), outputs=[])
 
-    with pytest.raises(ValueError, match=r"brightness must be in \[0\.0, 1\.0\], got 1\.5"):
-        manager.set_effect(Scope.PERSONAL, "stub.fire", {"brightness": 1.5})
+    receipt = manager.set_effect(Scope.PERSONAL, "stub.fire", options)
 
-
-def test_set_effect_rejects_out_of_range_loudness_option(pack_tree) -> None:
-    manager = _make_manager(registry=_make_stub_registry(pack_tree), outputs=[])
-
-    with pytest.raises(ValueError, match=r"loudness must be in \[0\.0, 1\.0\], got -0\.1"):
-        manager.set_effect(Scope.PERSONAL, "stub.fire", {"loudness": -0.1})
+    assert (receipt.brightness, receipt.loudness) == (brightness, loudness)
 
 
 def test_set_merge_strategy_takes_effect_starting_next_tick(pack_tree) -> None:

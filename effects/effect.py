@@ -73,6 +73,14 @@ class EffectPixels:
         """Write a packed RGB color for each pixel in ``output``."""
         raise NotImplementedError
 
+    def set_option(self, name: str, value: object) -> None:
+        """Set live **Effect option** *name* to *value*, already checked and clamped by the engine.
+
+        Override in the pixels of an effect that declares live options; the
+        engine calls it only with a name declared live.
+        """
+        raise NotImplementedError
+
 
 class AudioPlaybackConfig:
     """Declares how a single audio clip should play.

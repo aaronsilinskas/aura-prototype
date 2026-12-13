@@ -8,8 +8,8 @@ one, and how long the effect lives — so a developer does not have to piece it
 together by reading every rule.
 
 - ``PERSONAL`` — ``basic.progress`` (hitpoints). Set up and torn down by
-  ``TagPlayingRule``; re-issued by ``TagHitRule`` on each hit. Lives for the
-  Playing phase, updated transiently on each hit. ``scene.go`` is also
+  ``TagPlayingRule``; ``TagHitRule`` sets its live ``progress`` on each hit.
+  Lives for the Playing phase. ``scene.go`` is also
   layered here via ``add_effect`` on Playing entry — a one-shot GO cue
   (sound + strong buzz) alongside the freshly-issued HP bar.
 - ``DIRECTIONAL`` — ``scene.fire_shot``. Owned by ``TagShootingRule``.

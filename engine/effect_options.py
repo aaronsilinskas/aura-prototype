@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-__all__ = ["LEVEL", "RESERVED_FIELDS", "EffectOptionError", "check_options"]
+__all__ = ["LEVEL", "RESERVED_FIELDS", "EffectOptionError", "LiveOptions", "check_options"]
 
 from effects.level import EFFECT_TOP_LEVEL
 from engine.settings import OptionDeclaration
@@ -11,6 +11,8 @@ TYPE_CHECKING = False
 
 if TYPE_CHECKING:
     from typing import Final
+
+    from effects.effect import EffectPixels
 
 LEVEL: Final = "level"
 """The **Effect Level** option, which the engine reserves: every effect accepts it undeclared."""
@@ -24,22 +26,79 @@ RESERVED_FIELDS: Final = ("brightness", "loudness")
 
 
 class EffectOptionError(ValueError):
-    """An Effect option is undeclared, of the wrong type, or required and missing.
+    """An Effect option is undeclared, of the wrong type, required and missing, or not live.
 
-    *effect_name* is qualified, *option* names the option, and *declared*
-    lists the options the effect accepts, ``level`` included.
+    *effect_name* is qualified and *option* names the option. *declared* lists
+    the options the effect accepts, ``level`` included; from ``set_option``,
+    only its live ones.
     """
 
     def __init__(
-        self, effect_name: str, option: str, problem: str, declared: tuple[str, ...]
+        self,
+        effect_name: str,
+        option: str,
+        problem: str,
+        declared: tuple[str, ...],
+        live: bool = False,
     ) -> None:
         self.effect_name = effect_name
         self.option = option
         self.declared = declared
-        super().__init__(
-            f"Effect '{effect_name}' option '{option}' {problem} "
-            + f"(it declares {', '.join(declared)})"
-        )
+        if not live:
+            listed = "it declares " + ", ".join(declared)
+        elif declared:
+            listed = "its live options are " + ", ".join(declared)
+        else:
+            listed = "it has no live options"
+        super().__init__(f"Effect '{effect_name}' option '{option}' {problem} ({listed})")
+
+
+class LiveOptions:
+    """A running effect's live **Effect options**, which its receipt's ``set_option`` sets.
+
+    Checks a value against its declaration, as ``check_options`` does at
+    build, then hands it to *target*, the effect's pixels.
+    """
+
+    __slots__ = ("_declarations", "_effect_name", "_live", "_target")
+
+    def __init__(
+        self,
+        effect_name: str,
+        declarations: dict[str, OptionDeclaration],
+        target: EffectPixels | None,
+    ) -> None:
+        self._effect_name = effect_name
+        self._declarations = declarations
+        self._live = tuple(sorted(n for n, d in declarations.items() if d.live))
+        self._target = target
+
+    def check(self, name: str, value: object) -> object:
+        """Return *value* for live option *name*, coerced and clamped to its range.
+
+        Raises:
+            EffectOptionError: *name* is not a live option, or *value* is of
+                the wrong type; the error lists the live options.
+        """
+        declaration = self._declarations.get(name)
+        if declaration is None or not declaration.live:
+            problem = "is not declared" if declaration is None and name != LEVEL else "is not live"
+            raise EffectOptionError(self._effect_name, name, problem, self._live, live=True)
+        if not _accepts(declaration, value):
+            raise EffectOptionError(
+                self._effect_name,
+                name,
+                f"is {value!r}, not a {declaration.type_name}",
+                self._live,
+                live=True,
+            )
+        return declaration.clamp(declaration.coerce(value))
+
+    def set(self, name: str, checked: object) -> None:
+        """Set live option *name* on the running effect to *checked*, which ``check`` returned."""
+        target = self._target
+        if target is not None:
+            target.set_option(name, checked)
 
 
 def check_options(
@@ -87,7 +146,7 @@ def _check_one(
         checked[name] = declaration.coerce(declaration.default)
         return
     value = checked[name]
-    if not declaration.accepts(value):
+    if not _accepts(declaration, value):
         raise EffectOptionError(
             effect_name,
             name,
@@ -95,6 +154,11 @@ def _check_one(
             _names(declarations),
         )
     checked[name] = declaration.clamp(declaration.coerce(value))
+
+
+def _accepts(declaration: OptionDeclaration, value: object) -> bool:
+    """Whether *value* has the declared type and, a float, is not NaN, which no range clamps."""
+    return declaration.accepts(value) and value == value
 
 
 def _names(declarations: dict[str, OptionDeclaration]) -> tuple[str, ...]:

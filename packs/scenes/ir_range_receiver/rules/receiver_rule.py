@@ -25,8 +25,7 @@ class IrRangeReceiverRule(GameRule):
 
     The ``Sensors`` heartbeat drives the meter's silence timeout: no event fires
     when transmission goes quiet. The effect is re-issued whenever the displayed
-    state or progress changes, because ``basic.progress`` bakes its fill in at
-    construction.
+    state or progress changes.
     """
 
     def __init__(self) -> None:

@@ -1,7 +1,7 @@
 """Tag scene "reload" effect — self-animating hold-to-reload fill on ``GLOBAL.BUFF``.
 
 Issued with ``set_effect`` once at the start of a reload: the fill animates on
-its own clock, so no per-tick re-issue restarts the looping reload sound.
+its own clock, and the looping reload sound plays on unbroken.
 """
 
 from __future__ import annotations
