@@ -1,7 +1,36 @@
+import random
+
+import pytest
+
+from effects.effect import PixelBuffer
+from effects.layers.renderer import LayerRenderer
 from effects.layers.sparkle_layer import SparkleLayer
+from effects.palette import PaletteLUT256
+from effects.tests.layers.frame_memory import steady_frame_peak_bytes
 
 
-def test_sparkle_layer_sample_returns_zero_for_all_slots_before_first_spawn() -> None:
+def _frame(layer: SparkleLayer, count: int) -> list[float]:
+    values = [-1.0] * count
+    layer.fill(values, count)
+    return values
+
+
+def _lit_sparkle(position: float) -> SparkleLayer:
+    """One sparkle at full intensity, at normalised *position*."""
+    layer = SparkleLayer(
+        sparkle_count=1,
+        spawn_delay_rate=0.0,  # zero delay → spawns on the first update
+        fade_in_rate=100.0,  # instant fade-in
+        fade_out_rate=0.001,  # very slow fade-out → stays bright
+    )
+    # First update: IDLE → FADE_IN (intensity still 0); second: FADE_IN → FADE_OUT at full.
+    layer.update(0.016)
+    layer.update(0.016)
+    layer._slot_pos[0] = position
+    return layer
+
+
+def test_sparkle_layer_fills_zeros_before_first_spawn() -> None:
     # spawn_delay_rate=100.0 means slots stay idle far longer than our test runs
     layer = SparkleLayer(
         sparkle_count=3,
@@ -10,11 +39,10 @@ def test_sparkle_layer_sample_returns_zero_for_all_slots_before_first_spawn() ->
         fade_out_rate=1.0,
     )
 
-    for i in range(10):
-        assert layer.sample(i / 10, 10) == 0.0
+    assert _frame(layer, 10) == [0.0] * 10
 
 
-def test_sparkle_layer_produces_nonzero_sample_after_spawn() -> None:
+def test_sparkle_layer_lights_pixels_after_spawn() -> None:
     # spawn_delay_rate=0.05 with 30 × 0.016 s updates → ~0.48 s total
     layer = SparkleLayer(
         sparkle_count=3,
@@ -25,24 +53,55 @@ def test_sparkle_layer_produces_nonzero_sample_after_spawn() -> None:
     for _ in range(30):
         layer.update(0.016)
 
-    samples = [layer.sample(i / 20, 20) for i in range(20)]
-    assert any(v > 0.0 for v in samples), "no non-zero sample after spawn"
+    assert any(v > 0.0 for v in _frame(layer, 20)), "no lit pixel after spawn"
 
 
-def test_sparkle_layer_sample_peaks_at_sparkle_position() -> None:
+def test_sparkle_layer_lights_the_pixels_within_one_pixel_with_linear_falloff() -> None:
+    # Pixel 10.25 of 20: pixel 10 is 0.25 away, pixel 11 is 0.75 away.
+    values = _frame(_lit_sparkle(10.25 / 20), 20)
+
+    assert values[10] == pytest.approx(0.75)
+    assert values[11] == pytest.approx(0.25)
+    assert [i for i, v in enumerate(values) if v != 0.0] == [10, 11]
+
+
+@pytest.mark.parametrize("position", [0.0, 0.999])
+def test_sparkle_layer_at_either_end_of_the_strip_lights_only_pixels_on_it(position: float) -> None:
+    values = _frame(_lit_sparkle(position), 20)
+
+    assert len(values) == 20
+    assert max(values) > 0.0
+
+
+def test_sparkle_layer_fills_only_the_count_it_is_given() -> None:
+    values = [-1.0] * 30
+
+    _lit_sparkle(0.5).fill(values, 20)
+
+    assert values[20:] == [-1.0] * 10
+
+
+def test_sparkle_layer_adds_its_frame_to_the_values() -> None:
+    layer = _lit_sparkle(10.25 / 20)
+    values = [0.5] * 20
+
+    layer.add_to(values, 20)
+
+    assert values[10] == pytest.approx(1.25)
+    assert values[11] == pytest.approx(0.75)
+    assert values[9] == 0.5
+
+
+def test_a_sparkle_frame_allocates_nothing_in_steady_state() -> None:
+    random.seed(1552)
     layer = SparkleLayer(
-        sparkle_count=1,
-        spawn_delay_rate=0.0,  # zero delay → spawns immediately on first update
-        fade_in_rate=100.0,  # instant fade-in
-        fade_out_rate=0.01,  # very slow fade-out → stays bright
+        sparkle_count=10,
+        spawn_delay_rate=0.05,
+        fade_in_rate=4.0,
+        fade_out_rate=0.1,
     )
-    # First update: IDLE → FADE_IN (transition via continue, intensity still 0)
-    # Second update: FADE_IN → FADE_OUT at full intensity
-    layer.update(0.016)
-    layer.update(0.016)
+    for _ in range(40):
+        layer.update(0.016)
+    renderer = LayerRenderer(layer, PaletteLUT256(bytes([0, 0, 0, 0, 255, 255, 255, 255])))
 
-    pixel_count = 30
-    samples = [layer.sample(i / pixel_count, pixel_count) for i in range(pixel_count)]
-    peak = max(samples)
-    assert peak > 0.0
-    assert min(samples) < peak, "samples away from the sparkle fall off below its peak"
+    assert steady_frame_peak_bytes(renderer, PixelBuffer(1000)) < 1024
