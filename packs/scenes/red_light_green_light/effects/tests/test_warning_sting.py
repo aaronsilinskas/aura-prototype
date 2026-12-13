@@ -4,9 +4,12 @@ of its pulse duration, with no off phase.
 
 from __future__ import annotations
 
-from effects.effect import Effect, EffectConfig, EffectVerb, PixelBuffer
+import pytest
+
+from effects.effect import Effect, EffectVerb, PixelBuffer
+from engine.effect_options import EffectOptionError
 from packs.effects.basic.helpers.pulse_effect import PulseEffect
-from packs.scenes.red_light_green_light.effects import warning_sting
+from packs.tests.effect_options_helper import build_declared
 
 _YELLOW = 0xFFFF00
 _HALF_YELLOW = 0x7F7F00
@@ -15,8 +18,12 @@ _NEAR_YELLOW = 0xFAFA00  # 59/60 of the way to yellow
 
 def _sting(options: dict[str, object], heard: list[EffectVerb] | None = None) -> Effect:
     listeners = [heard.append] if heard is not None else []
-    return warning_sting.BUILD(
-        "scene.warning_sting", EffectConfig(resolution=4, options=options, listeners=listeners)
+    return build_declared(
+        "scene.warning_sting",
+        options,
+        scene="red_light_green_light",
+        resolution=4,
+        listeners=listeners,
     )
 
 
@@ -70,16 +77,16 @@ def test_warning_sting_peaks_once_per_pulse_three_tenths_in() -> None:
     assert heard == [PulseEffect.PEAK, PulseEffect.PEAK]
 
 
-def test_warning_sting_keeps_its_own_colors_and_split_whatever_the_caller_passes() -> None:
-    caller_look: dict[str, object] = {
-        "pulse_duration": 2.0,
-        "start_color": 0x00FF00,
-        "end_color": 0x0000FF,
-        "brighten_duration": 0.1,
-        "on_duration": 0.1,
-        "darken_duration": 0.1,
-        "off_duration": 5.0,
-    }
+@pytest.mark.parametrize("option", ["end_color", "off_duration"])
+def test_warning_sting_exposes_none_of_the_pulses_color_or_phase_options(option: str) -> None:
+    with pytest.raises(EffectOptionError) as excinfo:
+        _sting({"pulse_duration": 2.0, option: 0})
 
-    assert _color_at(_sting(caller_look), 0.3) == _HALF_YELLOW
-    assert _color_at(_sting(caller_look), 1.0) == _YELLOW
+    assert (excinfo.value.effect_name, excinfo.value.option) == ("scene.warning_sting", option)
+
+
+def test_warning_sting_requires_its_pulse_duration() -> None:
+    with pytest.raises(EffectOptionError) as excinfo:
+        _sting({})
+
+    assert excinfo.value.option == "pulse_duration"

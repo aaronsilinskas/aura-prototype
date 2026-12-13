@@ -113,9 +113,19 @@ def install_card_scene(
 def install_card_scene_effect(
     card: Path, scene: str, effect: str, source: str = _SOLID_EFFECT
 ) -> None:
-    """Give card scene *scene* its own effect *effect*, built by *source*."""
-    effects = make_package(card_pack_dir(card, "scenes", scene) / "effects")
+    """Give card scene *scene* its own effect *effect*, built by *source*.
+
+    Its ``scene.json`` declares the effect's ``color`` option, which the
+    scene's rule passes every effect; an effect that doesn't light ignores it.
+    """
+    scene_dir = card_pack_dir(card, "scenes", scene)
+    effects = make_package(scene_dir / "effects")
     (effects / f"{effect}.py").write_text(source)
+    scene_json = scene_dir / "scene.json"
+    data = json.loads(scene_json.read_text())
+    color = {"type": "int", "default": 0}
+    data["effects"] = {effect: {"options": {"color": color}}}
+    scene_json.write_text(json.dumps(data))
 
 
 def install_card_sound(owner_dir: Path, stem: str) -> None:

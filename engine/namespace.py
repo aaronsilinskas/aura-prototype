@@ -16,12 +16,15 @@ __all__ = [
     "UndeclaredPackError",
 ]
 
+from effects.effect import EffectConfig
+from engine.effect_options import check_options
 from engine.effects.builder import EffectBuilder
 from engine.packs import PackRegistry, RegistryError, UnknownItemError, UnknownPackError
 
 TYPE_CHECKING = False
 
 if TYPE_CHECKING:
+    from effects.effect import Effect
     from engine.effects.admin import SceneView
     from engine.scene import SceneLocalRegistry
     from engine.settings import OptionDeclaration
@@ -122,17 +125,36 @@ class ActiveSceneNamespace:
                 ) from exc
         return builder, pack_name, item_name
 
-    def option_declarations(
-        self, pack_name: str, effect_name: str
-    ) -> dict[str, OptionDeclaration] | None:
+    def option_declarations(self, pack_name: str, effect_name: str) -> dict[str, OptionDeclaration]:
         """Return the **Effect option** declarations of an effect ``resolve_effect`` returned.
 
-        ``None`` for a Scene-local effect (*pack_name* ``scene``): scenes do not
-        declare their effects' options yet, so those go unchecked.
+        A Scene-local effect's (*pack_name* ``scene``) come from the installed
+        scene's ``scene.json``, an Effect pack item's from its ``effects.json``.
         """
         if pack_name == _SCENE_PREFIX:
-            return None
+            local_effects = self._local_effects
+            if local_effects is None:
+                return {}
+            return local_effects.option_declarations(effect_name)
         return self._effect_registry.option_declarations(pack_name, effect_name)
+
+    def build_inner(self, name: str, options: dict[str, object], outer: EffectConfig) -> Effect:
+        """Build effect *name*, which a wrapper effect is built over, from *options* checked.
+
+        *options* are checked against *name*'s own declaration, clamped and
+        filled with its defaults; the inner effect gets *outer*'s resolution
+        and listeners. ``EffectConfig.build_inner`` calls this.
+
+        Raises:
+            EffectOptionError: *options* fail the declaration of *name*.
+            RegistryError: *name* does not resolve (see ``resolve_effect``).
+        """
+        builder, pack_name, item_name = self.resolve_effect(name)
+        checked = check_options(
+            pack_name + "." + item_name, self.option_declarations(pack_name, item_name), options
+        )
+        config = EffectConfig(outer.resolution, checked, outer.listeners, self.build_inner)
+        return builder(item_name, config)
 
     def resolve_clip(self, name: str) -> str:
         """Return the WAV path for the qualified clip *name*.

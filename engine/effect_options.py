@@ -44,14 +44,13 @@ class EffectOptionError(ValueError):
 
 def check_options(
     effect_name: str,
-    declarations: dict[str, OptionDeclaration] | None,
+    declarations: dict[str, OptionDeclaration],
     options: dict[str, object],
 ) -> dict[str, object]:
     """Return a copy of *options* checked against *declarations*, clamped and with defaults filled.
 
     ``level`` is checked against the engine's own declaration, and the
-    ``RESERVED_FIELDS`` pass through unchecked. With no *declarations* (a
-    Scene-local effect, until scenes declare theirs) only ``level`` is checked.
+    ``RESERVED_FIELDS`` pass through unchecked.
 
     Raises:
         EffectOptionError: an option is undeclared or of the wrong type, or a
@@ -59,8 +58,6 @@ def check_options(
     """
     checked = dict(options)
     _check_one(effect_name, LEVEL, _LEVEL_DECLARATION, checked, declarations)
-    if declarations is None:
-        return checked
     for name in options:
         if name == LEVEL or name in RESERVED_FIELDS:
             continue
@@ -79,7 +76,7 @@ def _check_one(
     name: str,
     declaration: OptionDeclaration,
     checked: dict[str, object],
-    declarations: dict[str, OptionDeclaration] | None,
+    declarations: dict[str, OptionDeclaration],
 ) -> None:
     """Check, coerce and clamp *checked*'s *name* in place, or fill its default."""
     if name not in checked:
@@ -100,8 +97,7 @@ def _check_one(
     checked[name] = declaration.clamp(declaration.coerce(value))
 
 
-def _names(declarations: dict[str, OptionDeclaration] | None) -> tuple[str, ...]:
+def _names(declarations: dict[str, OptionDeclaration]) -> tuple[str, ...]:
     names = [LEVEL]
-    if declarations is not None:
-        names.extend(declarations)
+    names.extend(declarations)
     return tuple(sorted(names))

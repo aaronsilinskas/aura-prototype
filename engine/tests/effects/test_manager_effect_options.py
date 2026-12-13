@@ -35,8 +35,33 @@ _GLOW_OPTIONS = {
 _GLOW_DECLARES = ("color", "label", "level", "speed")
 
 
+def _wrapper(fixed: dict[str, object]) -> str:
+    return (
+        "from engine.effects.builder import ComposedEffectBuilder\n"
+        + f"BUILD = ComposedEffectBuilder('eo.glow', options={fixed!r})\n"
+    )
+
+
+# A wrapper with its own builder: it exposes ``tint`` and passes it on as ``color``.
+_HAND_WRAPPER = """
+from engine.effects.builder import EffectBuilder
+
+class _Builder(EffectBuilder):
+    def __call__(self, name, config):
+        return config.build_inner(
+            "eo.glow", {"label": "by hand", "color": config.get_option("tint"), "shade": 1}
+        )
+
+BUILD = _Builder()
+"""
+
+
 def _catalog(pack_tree) -> PackCatalog:
-    """Pack ``eo`` (``glow`` declares options, ``plain`` none); scene ``game`` with ``flash``."""
+    """Pack ``eo`` (``glow`` declares options, ``plain`` none); scene ``game`` likewise.
+
+    Scene ``game``'s ``flash`` declares ``speed``; its ``spark`` declares none.
+    Its ``glow_*`` items are wrappers over ``eo.glow``.
+    """
     root = pack_tree.root("eo_card")
     pack_tree.effect_pack(
         root,
@@ -44,7 +69,22 @@ def _catalog(pack_tree) -> PackCatalog:
         items={"glow": _CAPTURING, "plain": _CAPTURING},
         effects={"glow": {"options": _GLOW_OPTIONS}},
     )
-    pack_tree.scene(root, "game", effects={"flash": _CAPTURING})
+    pack_tree.scene(
+        root,
+        "game",
+        effects={
+            "flash": _CAPTURING,
+            "spark": _CAPTURING,
+            "glow_fixed": _wrapper({"label": "fixed", "speed": 2.0}),
+            "glow_typo": _wrapper({"label": "fixed", "colour": 0xFF0000}),
+            "glow_wrong_type": _wrapper({"label": 7}),
+            "glow_by_hand": _HAND_WRAPPER,
+        },
+        effect_options={
+            "flash": {"options": {"speed": _GLOW_OPTIONS["speed"]}},
+            "glow_by_hand": {"options": {"tint": {"type": "int", "default": 0x00FF00}}},
+        },
+    )
     return pack_tree.scan_roots(root)
 
 
@@ -184,11 +224,82 @@ def test_the_callers_options_dict_is_left_unchanged(manager: EffectManager) -> N
     assert options == {"label": "a", "speed": 3}
 
 
-def test_a_scene_local_effect_is_not_checked_until_scenes_declare_options(
+def _local_config(catalog: PackCatalog, item: str) -> EffectConfig:
+    local = catalog.scene_registry.get("game").local_effect_registry
+    return _config_of(local.get(item, EffectBuilder))
+
+
+def test_a_scene_local_effect_is_checked_against_its_scene_json_declaration(
+    manager: EffectManager,
+) -> None:
+    with pytest.raises(EffectOptionError) as excinfo:
+        manager.set_effect(Scope.PERSONAL, "scene.flash", {"anything": "goes"})
+
+    assert (excinfo.value.effect_name, excinfo.value.option) == ("scene.flash", "anything")
+    assert excinfo.value.declared == ("level", "speed")
+
+
+@pytest.mark.parametrize(("given", "built"), [(None, 0.5), (3, 1.0), (-1.0, 0.0)])
+def test_a_scene_local_option_is_clamped_and_filled_from_its_declaration(
+    manager: EffectManager, catalog: PackCatalog, given: float | None, built: float
+) -> None:
+    options: dict[str, object] = {} if given is None else {"speed": given}
+
+    manager.set_effect(Scope.PERSONAL, "scene.flash", options)
+
+    assert _local_config(catalog, "flash").get_option("speed") == built
+
+
+def test_a_scene_local_effect_with_no_declaration_rejects_any_option_but_level(
     manager: EffectManager, catalog: PackCatalog
 ) -> None:
-    manager.set_effect(Scope.PERSONAL, "scene.flash", {"anything": "goes"})
+    manager.set_effect(Scope.PERSONAL, "scene.spark", {"level": 4})
 
-    builder = catalog.scene_registry.get("game").local_effect_registry.get("flash", EffectBuilder)
-    config = _config_of(builder)
-    assert (config.get_option("anything"), config.get_option("level")) == ("goes", 1)
+    with pytest.raises(EffectOptionError) as excinfo:
+        manager.set_effect(Scope.PERSONAL, "scene.spark", {"color": 0xFF0000})
+
+    assert excinfo.value.declared == ("level",)
+    assert _local_config(catalog, "spark").get_option("level") == 4
+
+
+def test_a_wrapper_builds_its_inner_effect_from_the_options_it_fixes_checked(
+    manager: EffectManager, catalog: PackCatalog
+) -> None:
+    manager.set_effect(Scope.PERSONAL, "scene.glow_fixed", {"level": 3})
+
+    config = _built_config(catalog, "glow")
+    assert [config.get_option(name) for name in ("label", "speed", "color", "level")] == [
+        "fixed",
+        1.0,
+        0xFFFFFF,
+        3,
+    ]
+
+
+@pytest.mark.parametrize(
+    ("wrapper", "option"),
+    [
+        pytest.param("glow_typo", "colour", id="unknown key"),
+        pytest.param("glow_wrong_type", "label", id="wrong type"),
+        pytest.param("glow_by_hand", "shade", id="unknown key from a wrapper's own builder"),
+    ],
+)
+def test_a_wrapper_passing_a_bad_option_raises_effect_option_error_naming_the_inner_effect(
+    manager: EffectManager, wrapper: str, option: str
+) -> None:
+    running = manager.set_effect(Scope.PERSONAL, "eo.plain", {})
+
+    with pytest.raises(EffectOptionError) as excinfo:
+        manager.set_effect(Scope.PERSONAL, "scene." + wrapper, {})
+
+    assert (excinfo.value.effect_name, excinfo.value.option) == ("eo.glow", option)
+    assert not running.is_stopped()
+
+
+def test_a_wrapper_rejects_an_option_of_its_inner_effect_it_does_not_expose(
+    manager: EffectManager,
+) -> None:
+    with pytest.raises(EffectOptionError) as excinfo:
+        manager.set_effect(Scope.PERSONAL, "scene.glow_fixed", {"speed": 0.5})
+
+    assert excinfo.value.effect_name == "scene.glow_fixed"

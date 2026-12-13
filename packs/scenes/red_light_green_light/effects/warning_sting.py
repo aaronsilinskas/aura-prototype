@@ -1,12 +1,12 @@
 """RLGL scene "warning_sting" effect — looping warning pulse with a sting + click on each peak.
 
-Built on ``basic.pulse``. Takes one required option, ``pulse_duration``:
-seconds per pulse. The rule behind Red Warning and Green Warning passes the Game
-Level's duration, scaled between the ``warning_pulse_max`` and
-``warning_pulse_min`` Settings.
+Built on ``basic.pulse``. Its one option, ``pulse_duration`` (seconds per
+pulse, required), is declared in the scene's ``scene.json``. The rule behind
+Red Warning and Green Warning passes the Game Level's duration, scaled between
+the ``warning_pulse_max`` and ``warning_pulse_min`` Settings.
 
 The effect owns its look, with no off phase so one pulse runs straight into
-the next. Any color or phase option a caller passes is overridden.
+the next, and it exposes none of the pulse's color or phase options.
 """
 
 from __future__ import annotations
@@ -21,14 +21,11 @@ from effects.effect import (
 )
 from engine.effects.builder import EffectBuilder
 from packs.effects.basic.helpers.pulse_effect import PulseEffect
-from packs.effects.basic.pulse import PulseBuilder
 
 TYPE_CHECKING = False
 
 if TYPE_CHECKING:
     from typing import Final
-
-_pulse = PulseBuilder()
 
 _BRIGHTEN_SHARE: Final = 0.3
 _ON_SHARE: Final = 0.4
@@ -54,9 +51,9 @@ class _Builder(EffectBuilder):
             "darken_duration": pulse * _DARKEN_SHARE,
             "off_duration": 0.0,
         }
-        base = _pulse(name, config.with_options(look))
+        base = config.build_inner("basic.pulse", look)
         return Effect(
-            name=base.name,
+            name=name,
             pixels=base.pixels,
             audio=_WARNING_STING_AUDIO,
             haptic=_WARNING_STING_HAPTIC,

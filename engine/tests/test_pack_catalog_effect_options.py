@@ -11,6 +11,7 @@ import pytest
 from engine.pack_catalog import (
     EffectOptionDeclarationError,
     MalformedManifestError,
+    MalformedSceneError,
     ReservedOptionError,
 )
 
@@ -96,3 +97,60 @@ def test_a_declaration_of_level_raises_reserved_option_error(pack_tree) -> None:
 def test_a_malformed_effects_section_raises_malformed_manifest_error(pack_tree, effects) -> None:
     with pytest.raises(MalformedManifestError):
         _scan_glow_declaring(pack_tree, effects)
+
+
+def _scan_scene_glow_declaring(pack_tree, effect_options: object):
+    root = pack_tree.root("eo_scene")
+    pack_tree.scene(root, "game", effects=_GLOW, effect_options=effect_options)
+    return pack_tree.scan_roots(root)
+
+
+def test_a_scene_local_declaration_reaches_the_scene_local_registry(pack_tree) -> None:
+    catalog = _scan_scene_glow_declaring(
+        pack_tree, _glow_options({"speed": {"type": "float", "min": 0, "max": 2}})
+    )
+
+    local = catalog.scene_registry.get("game").local_effect_registry
+    speed = local.option_declarations("glow")["speed"]
+
+    assert (speed.type_name, speed.required, speed.minimum, speed.maximum) == (
+        "float",
+        True,
+        0.0,
+        2.0,
+    )
+
+
+def test_a_scene_local_effect_the_scene_leaves_out_declares_no_options(pack_tree) -> None:
+    catalog = _scan_scene_glow_declaring(pack_tree, None)
+
+    local = catalog.scene_registry.get("game").local_effect_registry
+    assert local.option_declarations("glow") == {}
+
+
+def test_a_malformed_scene_local_declaration_raises_effect_option_declaration_error(
+    pack_tree,
+) -> None:
+    with pytest.raises(EffectOptionDeclarationError) as excinfo:
+        _scan_scene_glow_declaring(pack_tree, _glow_options({"speed": {"type": "colour"}}))
+
+    assert (excinfo.value.effect, excinfo.value.option) == ("glow", "speed")
+    assert excinfo.value.path.endswith("scene.json")
+
+
+def test_a_scene_local_declaration_of_level_raises_reserved_option_error(pack_tree) -> None:
+    with pytest.raises(ReservedOptionError):
+        _scan_scene_glow_declaring(pack_tree, _glow_options({"level": {"type": "int"}}))
+
+
+@pytest.mark.parametrize(
+    "effects",
+    [
+        pytest.param([], id="section not an object"),
+        pytest.param({"spark": {"options": {}}}, id="names no scene-local effect"),
+        pytest.param({"glow": {"options": []}}, id="options not an object"),
+    ],
+)
+def test_a_malformed_scene_effects_section_raises_malformed_scene_error(pack_tree, effects) -> None:
+    with pytest.raises(MalformedSceneError):
+        _scan_scene_glow_declaring(pack_tree, effects)
