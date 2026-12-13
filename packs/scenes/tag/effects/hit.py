@@ -16,14 +16,6 @@ from engine.effects.builder import ComposedEffectBuilder
 
 BUILD = ComposedEffectBuilder(
     "basic.pulse",
-    options={
-        "start_color": 0x000000,
-        "end_color": 0xFFFFFF,
-        "brighten_duration": 0.5,
-        "on_duration": 0.5,
-        "darken_duration": 0.5,
-        "off_duration": 0.5,
-    },
     audio=EffectAudio(
         clips={
             EffectVerb.START: AudioPlaybackConfig(
