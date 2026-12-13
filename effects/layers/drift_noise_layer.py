@@ -1,7 +1,7 @@
 import random
 
 from effects.layers.layer import Layer
-from effects.value import DynamicValue, lerp
+from effects.value import DynamicValue
 from effects.value import ValueGenerator as VG
 
 
@@ -9,7 +9,7 @@ class DriftNoiseLayer(Layer):
     """Pure drifting noise simulation.
 
     A fixed-size noise buffer is initialised once with random values and slowly
-    scrolled each frame at ``drift_speed``.  Each call to ``sample`` interpolates
+    scrolled each frame at ``drift_speed``.  ``fill`` interpolates each pixel
     linearly across the buffer, so the noise flows rather than flickers.
 
     ``drift_speed`` and ``amplitude`` are resolved once at construction time (if
@@ -34,14 +34,16 @@ class DriftNoiseLayer(Layer):
         self._offset += self._drift_speed * elapsed * self._buffer_count
         self._offset %= self._buffer_count
 
-    def sample(self, position: float, pixel_count: int) -> float:
-        """Return drift-noise value at ``position``.
-
-        Returns a value in ``[0.0, amplitude]``.
-        """
+    def fill(self, values: list[float], count: int) -> None:
+        """Write the drift noise, in ``[0.0, amplitude]``, at each of ``count`` pixels."""
         buf_count = self._buffer_count
-        sample_index = (position * buf_count + self._offset) % buf_count
-        left = int(sample_index)
-        right = (left + 1) % buf_count
-        weight = sample_index - left
-        return lerp(self._buffer[left], self._buffer[right], weight) * self._amplitude
+        buffer = self._buffer
+        offset = self._offset
+        amplitude = self._amplitude
+        inv_count = 1.0 / count
+        for i in range(count):
+            sample_index = ((i * inv_count) * buf_count + offset) % buf_count
+            left = int(sample_index)
+            start = buffer[left]
+            weight = sample_index - left
+            values[i] = (start + (buffer[(left + 1) % buf_count] - start) * weight) * amplitude

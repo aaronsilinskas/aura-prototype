@@ -15,8 +15,9 @@ class _ConstantLayer(Layer):
     def update(self, elapsed: float) -> None:
         self.update_count += 1
 
-    def sample(self, position: float, pixel_count: int) -> float:
-        return self._value
+    def add_to(self, values: list[float], count: int) -> None:
+        for i in range(count):
+            values[i] += self._value
 
 
 def test_add_samples_renderer_single_layer_maps_sample_through_palette() -> None:
@@ -78,7 +79,7 @@ def test_add_samples_renderer_update_advances_all_layers() -> None:
 
 
 class _FrameLayer(Layer):
-    """Layer that adds ``step`` times each pixel's index, and has no per-pixel ``sample``."""
+    """Layer that adds ``step`` times each pixel's index."""
 
     def __init__(self, step: float) -> None:
         self._step = step

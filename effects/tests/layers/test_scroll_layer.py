@@ -1,22 +1,12 @@
 import pytest
 
-from effects.layers.layer import Layer
+from effects.layers.layer import ScrollableLayer
 from effects.layers.scroll import ScrollOffset
 from effects.layers.scroll_layer import ScrollLayer
 
 
-class _PositionLayer(Layer):
-    """Layer whose sample returns the position passed to it."""
-
-    def update(self, elapsed: float) -> None:
-        pass
-
-    def sample(self, position: float, pixel_count: int) -> float:
-        return position
-
-
-class _UpdateCountLayer(Layer):
-    """Layer that records how many times update was called."""
+class _PositionLayer(ScrollableLayer):
+    """Layer that fills each pixel with its scrolled position, and counts its updates."""
 
     def __init__(self) -> None:
         self.update_count = 0
@@ -24,48 +14,36 @@ class _UpdateCountLayer(Layer):
     def update(self, elapsed: float) -> None:
         self.update_count += 1
 
-    def sample(self, position: float, pixel_count: int) -> float:
-        return 0.0
+    def fill_scrolled(self, values: list[float], count: int, offset: float) -> None:
+        for i in range(count):
+            values[i] = (i / count + offset) % 1.0
 
 
-def test_scroll_layer_does_not_shift_position_before_update() -> None:
+def _filled(layer: ScrollLayer, count: int) -> list[float]:
+    values = [0.0] * count
+    layer.fill(values, count)
+    return values
+
+
+def test_scroll_layer_does_not_shift_positions_before_update() -> None:
     layer = ScrollLayer(_PositionLayer(), ScrollOffset(speed=1.0))
 
-    # offset is zero, so apply(0.5) = 0.5 → inner returns 0.5
-    assert layer.sample(0.5, 10) == 0.5
+    assert _filled(layer, 4) == [0.0, 0.25, 0.5, 0.75]
 
 
-def test_scroll_layer_shifts_sample_position_after_update() -> None:
+def test_scroll_layer_shifts_positions_by_the_scroll_offset_after_update() -> None:
     layer = ScrollLayer(_PositionLayer(), ScrollOffset(speed=1.0))
 
-    layer.update(0.25)  # offset becomes 0.25
+    layer.update(0.25)
 
-    # inner receives apply(0.0) = 0.25
-    assert layer.sample(0.0, 10) == pytest.approx(0.25)
+    assert _filled(layer, 4) == pytest.approx([0.25, 0.5, 0.75, 0.0])
 
 
 def test_scroll_layer_delegates_update_to_inner_layer() -> None:
-    inner = _UpdateCountLayer()
+    inner = _PositionLayer()
     layer = ScrollLayer(inner, ScrollOffset(speed=0.0))
 
     layer.update(0.016)
     layer.update(0.016)
 
     assert inner.update_count == 2
-
-
-def test_scroll_layer_passes_pixel_count_to_inner_sample() -> None:
-    recorded: list[int] = []
-
-    class _RecordPixelCount(Layer):
-        def update(self, elapsed: float) -> None:
-            pass
-
-        def sample(self, position: float, pixel_count: int) -> float:
-            recorded.append(pixel_count)
-            return 0.0
-
-    layer = ScrollLayer(_RecordPixelCount(), ScrollOffset(speed=0.0))
-    layer.sample(0.5, 42)
-
-    assert recorded == [42]

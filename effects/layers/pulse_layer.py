@@ -81,10 +81,3 @@ class PulseLayer(Layer):
         brightness = self._brightness
         for i in range(count):
             values[i] += brightness
-
-    def sample(self, position: float, pixel_count: int) -> float:
-        """Return the brightness; ``position`` and ``pixel_count`` are ignored.
-
-        Only Red Light Green Light's ``ready`` effect reads it, for its one color.
-        """
-        return self._brightness

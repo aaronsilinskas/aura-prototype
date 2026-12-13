@@ -1,5 +1,7 @@
 import random
 
+import pytest
+
 from effects.effect import PixelBuffer
 from effects.layers.flame_layer import FlameLayer
 from effects.layers.renderer import LayerRenderer
@@ -91,3 +93,17 @@ def test_a_flame_frame_through_its_renderer_allocates_nothing_in_steady_state() 
     renderer = LayerRenderer(layer, PaletteLUT256(bytes([0, 0, 0, 0, 255, 255, 255, 255])))
 
     assert steady_frame_peak_bytes(renderer, PixelBuffer(1000)) < 1024
+
+
+def test_flame_layer_fill_scrolled_by_whole_pixels_shifts_the_frame_by_as_many_pixels():
+    random.seed(3)
+    layer = FlameLayer(spark_count=4, heat_rate=0.5, extra_cool_rate=0.0, resolution=16, spread=0.5)
+    for _ in range(10):
+        layer.update(0.05)
+    frame = [0.0] * 16
+    scrolled = [0.0] * 16
+
+    layer.fill(frame, 16)
+    layer.fill_scrolled(scrolled, 16, 0.25)
+
+    assert scrolled == pytest.approx(frame[4:] + frame[:4])
