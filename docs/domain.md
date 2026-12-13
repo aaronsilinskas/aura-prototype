@@ -43,6 +43,7 @@ engine/           Event-driven game loop (CircuitPython/MicroPython-safe)
   capabilities.py Capability vocabulary, the Capabilities view and the Capability errors
   settings.py     Settings view, Setting declaration parsing and resolution
   version.py      Pack MAJOR.MINOR parsing
+  _path.py        Path helpers and the one stem rule for files on disk, for runtimes without `os.path`
   input.py        Input readings and input events
   namespace.py    The **Active scene namespace** and its name-resolution errors
   network.py      Network events and the IR emitter vocabulary
@@ -183,8 +184,8 @@ A map of where the major types live. Authoritative term meanings are in [`GLOSSA
 | `VoicePool` | `hardware/shared/voice_pool.py` | Board-free owner of which **Voice** plays what; evicts the oldest when full |
 | `VoiceSink` | `hardware/shared/voice_pool.py` | Port `VoicePool` drives audio hardware through |
 | `AudioEffectOutput` | `hardware/circuitpython/audio_output.py` | Live I2S audio `EffectOutput` and `VoiceSink`; plays each event's **Resolved clip** |
-| `Drv2605EffectOutput` | `hardware/circuitpython/drv2605_output.py` | Live haptic `EffectOutput` on every scope; ignores loudness, as the DRV2605L has no volume control |
-| `NeoPixelEffectOutput` | `hardware/circuitpython/neopixel_output.py` | Live `EffectOutput` for one NeoPixel strip, split into **Segments** ; its strip driver is `PioNeoPixel` on RP2040/RP2350 (`pio_neopixel.py`: one PIO state machine per strip, fed double-buffered frames by DMA, so `show()` doesn't block), the stock `neopixel` driver elsewhere |
+| `Drv2605EffectOutput` | `hardware/circuitpython/drv2605_output.py` | Live haptic `EffectOutput` on every scope |
+| `NeoPixelEffectOutput` | `hardware/circuitpython/neopixel_output.py` | Live `EffectOutput` for one NeoPixel strip, split into **Segments**; its strip driver is `PioNeoPixel` on RP2040/RP2350 (`pio_neopixel.py`: one PIO state machine per strip, fed double-buffered frames by DMA, so `show()` doesn't block), the stock `neopixel` driver elsewhere |
 | `PolledSensor` | `hardware/shared/polled_sensor.py` | The **PolledSensor** |
 | `HardwareNetworkControls` | `hardware/shared/network_controls.py` | Concrete, send-only `NetworkControls` adapter |
 | `InfraredTransceiver` | `hardware/shared/ir_transceiver.py` | Board-free owner of a device's whole IR subsystem (transmitters, receiver, **IR transmit gate**), exposed as `DeviceHardware.ir` |
@@ -204,14 +205,14 @@ A map of where the major types live. Authoritative term meanings are in [`GLOSSA
 | `SdSyncClient` | `scripts/sd_sync_client.py` | Board-free (CPython-only) host side of the SD-sync protocol (ADR-0011) |
 | `Transport` (SD sync) | `hardware/shared/sd_sync_protocol.py` | Board-free port `SdSyncClient`/`SdSyncServer` exchange base64-framed lines through (ADR-0011); live adapters `UsbCdcTransport` (device) / `SerialTransport` (host) |
 | `LineFramer` | `hardware/shared/sd_sync_protocol.py` | Splits a byte stream into SD-sync frame lines; both live transports frame through it |
-| `UsbCdcTransport` | `hardware/circuitpython/usb_cdc_transport.py` | Live device-side `Transport`; imports no `usb_cdc`, so it is CPython-testable |
+| `UsbCdcTransport` | `hardware/circuitpython/usb_cdc_transport.py` | Live device-side `Transport` |
 | `SerialTransport` | `scripts/sd_sync_transport.py` | Live host-side `Transport` over a host serial port |
 | `find_port` / `SerialChannel` / `PortAutoDetectError` | `scripts/port_auto_detect.py` | **Port auto-detect** |
 | `ship_list` / `ShipList` / `ShipEntry` / `governed_mount_files` | `scripts/ship_list.py` | The **Ship list**; `scripts/build.py` stages it and `scripts/deploy.py` syncs it |
 | `plan_deploy` / `DeployPlan` / `CompiledBuild` / `SourceBuild` / `execute_plan` | `scripts/deploy.py` | The **Deploy plan** and its execution; `run_deploy_cli` is the command-line adapter shared by `main` and deploy-watch |
 | `DeployError` | `scripts/deploy.py` | Raised when a deploy is refused or fails |
 | `Toolchain` / `MpyCross` | `scripts/build.py` | Port (ADR-0012) for compiling device modules to `.mpy`; `MpyCross` is the real binary |
-| `run_sweep` / `Sweep` | `scripts/frame_rate_sweep.py` | The frame-rate sweep: boots the `benchmark` scene at each pixel count by resizing the device's `aura-device.json`, which it always puts back; results go in `docs/perf/frame-rate.md` |
+| `run_sweep` / `Sweep` | `scripts/frame_rate_sweep.py` | The frame-rate sweep over pixel counts; results go in `docs/perf/frame-rate.md` |
 
 ---
 
@@ -261,6 +262,10 @@ Rules an agent must not break, in every package, `scripts/` included.
 - **Self-echo is gated in hardware** — the **IR transmit gate** suppresses a device's own IR pulses; no scene or rule does (`hardware/shared/ir_transceiver.py`)
 - **Build and deploy follow the Ship list** — neither step excludes or places a file of its own (`scripts/ship_list.py`, `scripts/build.py`, `scripts/deploy.py`)
 - **The device runs in internal SRAM** — `run_scene` imports the app, builds the hardware and runs the boot inside `microcontroller.internal_memory`, so its imports stay inside that block, never at module level; a full SRAM raises `MemoryError` there instead of spilling into PSRAM (`app/run_scene.py`, `docs/perf/frame-rate.md`)
+- **One level interpolation** — **Game Level** and **Effect Level** values scale through `level_lerp` alone; never add a second (`engine/lerp.py`, `effects/level.py`)
+- **One scan** — only the **PackCatalog** scans packs, scenes and sounds, and nothing re-checks a scene's declarations at load time (`engine/pack_catalog.py`)
+- **One boot** — the **Scene boot** is the only boot, for the device, tests and examples; no call site sequences its steps (`app/scene_composition.py`)
+- **The frame-rate sweep restores `aura-device.json`** — it resizes the device's config per run and always puts the original back (`scripts/frame_rate_sweep.py`)
 - **A Deploy plan is decided once** — carrying it out never re-checks a flag or re-decides what the plan holds (`scripts/deploy.py`)
 
 ---
