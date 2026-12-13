@@ -21,6 +21,7 @@ from packs.tests.frame_hashes import (
     item_cases,
     merge_cases,
     scan,
+    two_key_cases,
 )
 
 _CATALOG = scan()
@@ -48,6 +49,13 @@ def test_each_effect_item_alone_renders_its_recorded_frames(case):
 
 @pytest.mark.parametrize("case", merge_cases(1.0), ids=_case_id)
 def test_two_effects_merged_at_full_brightness_render_their_recorded_frames(case):
+    _assert_recorded_frames(case)
+
+
+@pytest.mark.parametrize("case", two_key_cases(_CATALOG), ids=_case_id)
+def test_each_elements_item_rendered_at_two_counts_in_one_frame_renders_its_recorded_frames(
+    case,
+):
     _assert_recorded_frames(case)
 
 

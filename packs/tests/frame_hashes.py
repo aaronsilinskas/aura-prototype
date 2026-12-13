@@ -23,7 +23,7 @@ from engine.effects.manager import EffectManager
 from engine.effects.merge import ADDITIVE, SPLIT
 from engine.namespace import ActiveSceneNamespace
 from engine.pack_catalog import PackCatalog, scan_pack_roots
-from engine.state import MergeStrategy, Scope
+from engine.state import MergeStrategy, Scope, ScopeValue
 from engine.timer import Timer
 from hardware.simulated.simulated_parts import RecordingPixels
 
@@ -49,8 +49,13 @@ MERGE_PAIRS = (("elements.fire", "elements.lightning"), ("elements.time", "eleme
 MERGE_LEVEL = 5
 MERGES: dict[str, MergeStrategy] = {"split": SPLIT, "additive": ADDITIVE}
 
+TWO_KEY_COUNTS = (24, 250)
+"""A small and a large scope key, so one renderer renders two counts in each frame."""
+TWO_KEY_LEVEL = 5
+
 _SCOPE = Scope.PERSONAL
 _SCOPE_KEY = _SCOPE.keys[0]
+_TWO_KEY_SCOPE = ScopeValue("two_keys", [Scope.PERSONAL, Scope.DIRECTIONAL])
 
 
 def frame_time(frame: int) -> float:
@@ -77,6 +82,8 @@ class Case:
     count: int
     started: tuple[Started, ...]
     merge: str = "split"
+    second_count: int | None = None
+    """A second scope key's pixel count; the effects then render to both keys in each frame."""
 
 
 def scan() -> PackCatalog:
@@ -139,6 +146,18 @@ def merge_cases(second_brightness: float) -> list[Case]:
     return cases
 
 
+def two_key_cases(catalog: PackCatalog) -> list[Case]:
+    """One case per ``elements`` item, rendered to a small and a large scope key in each frame."""
+    small, large = TWO_KEY_COUNTS
+    cases = []
+    for item in sorted(catalog.effect_registry.items("elements")):
+        name = f"elements.{item}"
+        started = (Started(name, _options(name, TWO_KEY_LEVEL)),)
+        case_id = f"{name} {small}px and {large}px L{TWO_KEY_LEVEL} two keys"
+        cases.append(Case(case_id, None, small, started, second_count=large))
+    return cases
+
+
 def _scene_view(catalog: PackCatalog, scene: str | None) -> SceneView:
     effect_packs = frozenset(catalog.effect_registry.names())
     if scene is None:
@@ -149,16 +168,21 @@ def _scene_view(catalog: PackCatalog, scene: str | None) -> SceneView:
 
 def frames(catalog: PackCatalog, case: Case, merge: MergeStrategy | None = None) -> list[list[int]]:
     """Every frame *case* renders, in order, merged by *merge* in place of the case's own."""
-    strip = RecordingPixels({_SCOPE_KEY: range(case.count)})
+    segments = {_SCOPE_KEY: range(case.count)}
+    scope = _SCOPE
+    if case.second_count is not None:
+        segments[Scope.DIRECTIONAL.keys[0]] = range(case.second_count)
+        scope = _TWO_KEY_SCOPE
+    strip = RecordingPixels(segments)
     controls = EffectManager(
         namespace=ActiveSceneNamespace(catalog.effect_registry, catalog.pack_sounds),
         outputs=[strip],
     )
     controls.enter_boot_scene(_scene_view(catalog, case.scene))
-    controls.set_merge_strategy(_SCOPE, merge or MERGES[case.merge])
+    controls.set_merge_strategy(scope, merge or MERGES[case.merge])
     random.seed(case.id)
     for started in case.started:
-        receipt = controls.add_effect(_SCOPE, started.name, started.options)
+        receipt = controls.add_effect(scope, started.name, started.options)
         receipt.brightness = started.brightness
     timer = Timer()
     rendered = []
@@ -166,7 +190,7 @@ def frames(catalog: PackCatalog, case: Case, merge: MergeStrategy | None = None)
         timer.elapsed = frame_time(frame)
         timer.total += timer.elapsed
         controls.update(timer)
-        rendered.append(strip.frames[_SCOPE_KEY])
+        rendered.append([color for key in segments for color in strip.frames[key]])
     return rendered
 
 
@@ -179,7 +203,7 @@ def frame_hash(catalog: PackCatalog, case: Case) -> str:
 
 
 def all_cases(catalog: PackCatalog) -> list[Case]:
-    return item_cases(catalog) + merge_cases(1.0)
+    return item_cases(catalog) + merge_cases(1.0) + two_key_cases(catalog)
 
 
 def record() -> None:
