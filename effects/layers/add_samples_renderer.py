@@ -8,21 +8,23 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from effects.layers.layer import Layer
-    from effects.palette import Palette
+    from effects.palette import PaletteLUT256
 
 
 class AddSamplesRenderer(EffectPixels):
-    """Blends multiple layers by summing their sample values and applying a single palette.
+    """Blends multiple layers by summing their values and applying a single palette.
 
-    Per-pixel: sums ``layer.sample(pos, count)`` across all layers, clamps the
-    total to ``1.0``, then maps through a single shared palette.
+    Each frame, every layer adds its whole frame to the renderer's own value
+    list; each sum is clamped to ``1.0`` and mapped through the shared
+    palette. The list is sized and reused as ``LayerRenderer``'s is.
     """
 
-    __slots__ = ["_layers", "_palette"]
+    __slots__ = ["_layers", "_palette", "_values"]
 
-    def __init__(self, layers: Sequence[Layer], palette: Palette) -> None:
+    def __init__(self, layers: Sequence[Layer], palette: PaletteLUT256) -> None:
         self._layers = layers
         self._palette = palette
+        self._values: list[float] = []
 
     def update(self, elapsed: float) -> None:
         for layer in self._layers:
@@ -30,14 +32,11 @@ class AddSamplesRenderer(EffectPixels):
 
     def render(self, output: PixelBuffer) -> None:
         count = len(output)
-        inv_count = 1.0 / count
-        palette = self._palette
-        layers = self._layers
+        values = self._values
+        if len(values) < count:
+            values = self._values = [0.0] * output.capacity
         for i in range(count):
-            pos = i * inv_count
-            total = 0.0
-            for layer in layers:
-                total += layer.sample(pos, count)
-            if total > 1.0:
-                total = 1.0
-            output[i] = palette.lookup(total)
+            values[i] = 0.0
+        for layer in self._layers:
+            layer.add_to(values, count)
+        self._palette.paint(values, count, output.raw)

@@ -85,3 +85,13 @@ def test_lut_auto_anchors_end_with_black_when_last_stop_is_not_at_index_255() ->
     palette = PaletteLUT256(bytes([0, 255, 0, 0, 128, 0, 255, 0]))
 
     assert palette.lookup(1.0) == Palette.pack_rgb(0, 0, 0)
+
+
+def test_palette_paint_writes_the_color_lookup_gives_each_value() -> None:
+    palette = PaletteLUT256(bytes([0, 0, 0, 0, 255, 255, 255, 255]))
+    values = [-0.5, 0.0, 0.25, 0.5, 1.0, 1.5, 0.75]
+    pixels = [7] * 7
+
+    palette.paint(values, 6, pixels)
+
+    assert pixels == [palette.lookup(v) for v in values[:6]] + [7]

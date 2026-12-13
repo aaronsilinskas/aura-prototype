@@ -3,32 +3,36 @@ import random
 from effects.layers.flame_layer import FlameLayer
 
 
-def test_flame_layer_sample_returns_value_in_unit_range_before_update() -> None:
+def _frame(layer: FlameLayer, count: int) -> list[float]:
+    values = [-1.0] * count
+    layer.fill(values, count)
+    return values
+
+
+def test_flame_layer_fills_values_in_unit_range_before_update() -> None:
     layer = FlameLayer(spark_count=3, heat_rate=2.0, extra_cool_rate=0.5, resolution=20, spread=0.3)
 
-    for i in range(10):
-        v = layer.sample(i / 10, 30)
-        assert 0.0 <= v <= 1.0, f"sample({i / 10}) = {v} out of range"
+    for i, v in enumerate(_frame(layer, 30)):
+        assert 0.0 <= v <= 1.0, f"pixel {i} = {v} out of range"
 
 
-def test_flame_layer_sample_returns_value_in_unit_range_after_updates() -> None:
+def test_flame_layer_fills_values_in_unit_range_after_updates() -> None:
     layer = FlameLayer(spark_count=3, heat_rate=2.0, extra_cool_rate=0.5, resolution=20, spread=0.3)
     for _ in range(30):
         layer.update(0.016)
 
-    for i in range(10):
-        v = layer.sample(i / 10, 30)
-        assert 0.0 <= v <= 1.0, f"sample({i / 10}) = {v} out of range"
+    for i, v in enumerate(_frame(layer, 30)):
+        assert 0.0 <= v <= 1.0, f"pixel {i} = {v} out of range"
 
 
-def test_flame_layer_samples_vary_across_positions_after_update() -> None:
+def test_flame_layer_values_vary_across_pixels_after_update() -> None:
     layer = FlameLayer(spark_count=3, heat_rate=2.0, extra_cool_rate=0.1, resolution=20, spread=0.3)
     for _ in range(60):
         layer.update(0.016)
 
-    samples = [layer.sample(i / 20, 30) for i in range(20)]
+    values = _frame(layer, 20)
 
-    assert max(samples) > min(samples), "all samples identical — flame simulation not running"
+    assert max(values) > min(values), "all values identical — flame simulation not running"
 
 
 def test_flame_layer_produces_nonzero_heat_after_sustained_updates() -> None:
@@ -36,18 +40,15 @@ def test_flame_layer_produces_nonzero_heat_after_sustained_updates() -> None:
     for _ in range(60):
         layer.update(0.016)
 
-    samples = [layer.sample(i / 20, 30) for i in range(20)]
-
-    assert any(v > 0.0 for v in samples), "no heat after sustained updates"
+    assert any(v > 0.0 for v in _frame(layer, 20)), "no heat after sustained updates"
 
 
-def test_flame_layer_with_zero_spread_samples_in_unit_range() -> None:
+def test_flame_layer_with_zero_spread_fills_values_in_unit_range() -> None:
     layer = FlameLayer(spark_count=2, heat_rate=2.0, extra_cool_rate=0.5, resolution=10, spread=0.0)
     for _ in range(10):
         layer.update(0.016)
 
-    for i in range(10):
-        v = layer.sample(i / 10, 10)
+    for v in _frame(layer, 10):
         assert 0.0 <= v <= 1.0
 
 
@@ -64,10 +65,10 @@ def _run_recorded_flame() -> FlameLayer:
 def test_flame_layer_output_matches_the_recorded_flame_for_a_seed() -> None:
     layer = _run_recorded_flame()
 
-    samples = [round(layer.sample(i / 20, 20), 6) for i in range(20)]
+    values = [round(v, 6) for v in _frame(layer, 20)]
 
     # Recorded from the FlameLayer that tested each cell against its spark set.
-    assert samples == [
+    assert values == [
         0.762467, 1.0, 1.0, 0.248889, 0.149333, 0.087111, 0.087111, 0.634667, 0.481733,
         0.136889, 0.992956, 0.149333, 0.149333, 0.452911, 0.299889, 0.112, 0.149333,
         0.174222, 0.174222, 0.174222,
