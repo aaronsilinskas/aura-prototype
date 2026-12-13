@@ -10,7 +10,6 @@ from engine.effects.builder import ComposedEffectBuilder
 BUILD = ComposedEffectBuilder(
     "basic.pulse",
     options={
-        "start_color": 0x000000,
         "end_color": 0xFF0000,
         "brighten_duration": 0.6,
         "on_duration": 0.0,
