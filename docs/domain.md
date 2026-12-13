@@ -143,7 +143,7 @@ A map of where the major types live. Authoritative term meanings are in [`GLOSSA
 | `EffectManager` | `engine/effects/manager.py` | Concrete `EffectControls` + `EffectAdmin`; routes effects to outputs by scope |
 | `EffectOutput` | `engine/effects/output.py` | Abstract hardware output port |
 | `EffectBuilder` | `engine/effects/builder.py` | Builds one effect item's `Effect`; each effect item exports one as `BUILD` |
-| `ComposedEffectBuilder` | `engine/effects/builder.py` | `EffectBuilder` that composes a base effect's pixels with declared audio and haptic |
+| `ComposedEffectBuilder` | `engine/effects/builder.py` | Wrapper `EffectBuilder`: a base effect, named by its qualified name and given fixed options, plus declared audio and haptic |
 | `EffectReceipt` | `engine/state.py` | Handle for a running effect; `stop` plus `brightness`/`loudness` controls |
 | `ScopeValue` / `Scope` | `engine/state.py` | Output-agnostic routing keys (see glossary) |
 | `NetworkControls` | `engine/state.py` | Rule-facing send-only network seam |
@@ -169,7 +169,8 @@ A map of where the major types live. Authoritative term meanings are in [`GLOSSA
 | `PackCatalog` | `engine/pack_catalog.py` | The **PackCatalog**: the product of one scan of every **Pack root** |
 | `SceneRegistry` | `engine/scene.py` | The **SceneRegistry** |
 | `UnknownCapabilityError` / `MissingCapabilityError` | `engine/capabilities.py` | The **Capability errors** |
-| `EffectOptionDeclarationError` / `ReservedOptionError` | `engine/pack_catalog.py` | **PackScanError**s for an Effect pack's bad Effect option declaration, and for one of the reserved `level` |
+| `EffectOptionDeclarationError` / `ReservedOptionError` | `engine/pack_catalog.py` | **PackScanError**s for a bad Effect option declaration in `effects.json` or `scene.json`, and for one of the reserved `level` |
+| `LobbyEntryError` | `engine/pack_catalog.py` | **PackScanError** for a lobby `entries` item that names no effect the scene can reach, or whose options fail its declaration |
 | `Event` / `EventGroup` | `engine/events.py` | Named events grouped by category |
 | `Timer` | `engine/timer.py` | The **Timer** |
 | `Aura` | `magic/aura.py` | A player/object's magic pool + active `Spells` collection |
@@ -248,7 +249,8 @@ Rules an agent must not break, in every package, `scripts/` included.
 - **Capabilities are checked for the scene about to run** — never for every installed scene at scan, and against what **Device assembly** built, never against `DeviceConfig` (`engine/capabilities.py`, `engine/scene.py`, ADR-0004)
 - **A parsed `DeviceConfig` never changes** — narrow it with `isolate`, the one derivation, or parse a different mapping again; every config then satisfies its `NeoPixelCurrentBudgetConfig` (`hardware/shared/device_config.py`)
 - **Settings are read-only after the scan** — rules read them through the `Settings` view, never through `GameState`'s `get`/`set` (`engine/settings.py`, ADR-0003)
-- **Effect options are checked when an effect starts, never per frame** — an Effect pack declares each item's options under `effects` in `effects.json`, the scan rejects a bad declaration, and `set_effect`/`add_effect` check a rule's options, clamp them and fill the defaults before the builder runs, so a builder reads each option with no default of its own. `level` is reserved and accepted by every effect; `brightness` and `loudness` are receipt fields, not options. Until scenes declare theirs, a Scene-local effect's options other than `level` go unchecked (`engine/effect_options.py`, `engine/pack_catalog.py`, ADR-0018)
+- **Effect options are checked when an effect starts, never per frame** — an Effect pack declares each item's options under `effects` in `effects.json`, the scan rejects a bad declaration, and `set_effect`/`add_effect` check a rule's options, clamp them and fill the defaults before the builder runs, so a builder reads each option with no default of its own. `level` is reserved and accepted by every effect; `brightness` and `loudness` are receipt fields, not options. A scene declares its Scene-local effects' options the same way, under `effects` in `scene.json`; an item that declares none accepts only `level`. A wrapper effect declares only the options it exposes and builds the effect it wraps through `EffectConfig.build_inner`, which checks the options it passes against that effect's own declaration (`engine/effect_options.py`, `engine/pack_catalog.py`, `engine/namespace.py`, ADR-0018)
+- **The lobby's entries are checked at scan** — in a scene that runs the `lobby` Rule pack, each item of its resolved `entries` Setting must name an effect the scene can reach, with options that pass that effect's declaration, or the scan raises `LobbyEntryError`, so a bad entry fails at boot and not when the lobby shows it (`engine/pack_catalog.py`)
 - **Polled parts are order-independent** — no **Polled part** reads another's state within the same poll (`hardware/shared/polled_part.py`, `hardware/shared/device_assembly.py`)
 - **One Reboot path between scenes** — rules never load a scene in-process (`engine/scene.py`, ADR-0005)
 - **SD sync has one wire format** — both ends frame lines through `hardware/shared/sd_sync_protocol.py`, so a change reaches the device and the host at once; one protocol test pins the bytes, and other SD-sync tests assert only what moved (ADR-0011)
