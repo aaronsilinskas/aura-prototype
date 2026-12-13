@@ -87,7 +87,7 @@ That is well over the 5% of a frame on the real layout that #1519 set as the bar
 
 The control's spread was at most 1.0 FPS on any row. Only 24, 60 and 250 pixels and the real layout were run, so the max isn't remeasured.
 
-**Not measured on the board: the waveform.** There is no logic analyser on the measuring host. A PIO emulator ran the program on two frames queued back to back and decoded both bit for bit, with highs of 250 ns for a 0 and 875 ns for a 1, a 1.25 µs bit and a 386 µs low gap between the frames. The visual check is `examples/hardware/neopixel_glitch_check.py`: each strip's first quarter black, the rest one colour, rewritten every loop under load. A frame that latched early would flash in the black section on slow-motion video.
+**Not measured on the board: the waveform.** There is no logic analyser on the measuring host. A PIO emulator ran the program on two frames queued back to back and decoded both bit for bit, with highs of 250 ns for a 0 and 875 ns for a 1, a 1.25 µs bit and a 386 µs low gap between the frames. A visual check stood in for one (2026-12-13): each strip's first quarter black, the rest one colour, rewritten about 175 times a second under a stress read and a `gc.collect()` every 30 loops. A frame that latched early would flash in the black section. Slow-motion video at 60 fps showed no flashes, and `show()` stayed at 261-264 µs for 5 minutes. The single-purpose script was removed before merge.
 
 ## Pimoroni Pico Plus 2 (RP2350B), CircuitPython 11.0.0, 000812fd, native .mpy for effects, internal SRAM, 30 s settle, PIO IR reader, collect every 30 ticks
 
