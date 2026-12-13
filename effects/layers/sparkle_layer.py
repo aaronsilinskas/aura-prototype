@@ -128,23 +128,3 @@ class SparkleLayer(Layer):
                 dist = abs((i * inv_count) * count - centre)
                 if dist < 1.0:
                     values[i] += v * (1.0 - dist)
-
-    def sample(self, position: float, pixel_count: int) -> float:
-        """Return the additive sparkle contribution at ``position`` (one-pixel linear falloff).
-
-        Only ``AddColorsRenderer`` reads it, until it renders a whole frame too.
-        """
-        result = 0.0
-        pixel_pos = position * pixel_count
-        intensity = self._intensity
-        phase = self._phase
-        slot_pos = self._slot_pos
-
-        for i in self._sparkle_range:
-            if phase[i] == self.PHASE_IDLE or intensity[i] <= 0.0:
-                continue
-            dist = abs(pixel_pos - slot_pos[i] * pixel_count)
-            if dist < 1.0:
-                result += intensity[i] * (1.0 - dist)
-
-        return result
