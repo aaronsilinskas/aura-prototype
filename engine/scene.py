@@ -25,6 +25,8 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
     from typing import Literal, TypeVar
 
+    from engine.settings import OptionDeclaration
+
     T = TypeVar("T")
 
 
@@ -42,7 +44,7 @@ class SceneLocalRegistry:
         rule = scene.local_rule_registry.get("my_rule", GameRule)
     """
 
-    __slots__ = ("_cache", "_item_attr", "_item_names", "_module_prefix")
+    __slots__ = ("_cache", "_effect_options", "_item_attr", "_item_names", "_module_prefix")
 
     def __init__(self) -> None:
         # Empty until ``_from_items`` fills it and sets the export attribute;
@@ -51,17 +53,27 @@ class SceneLocalRegistry:
         self._item_names: set[str] = set()
         self._module_prefix: str = ""
         self._cache: dict[str, object] = {}
+        # An item left out declares no Effect options.
+        self._effect_options: dict[str, dict[str, OptionDeclaration]] = {}
 
     @staticmethod
-    def _from_items(item_attr: str, item_names: set[str], module_prefix: str) -> SceneLocalRegistry:
+    def _from_items(
+        item_attr: str,
+        item_names: set[str],
+        module_prefix: str,
+        effect_options: dict[str, dict[str, OptionDeclaration]] | None = None,
+    ) -> SceneLocalRegistry:
         """Return a registry of *item_names* under *module_prefix* exporting *item_attr*.
 
-        The ``PackCatalog`` construction path.
+        *effect_options* are scene-local effects' **Effect option**
+        declarations, by item. The ``PackCatalog`` construction path.
         """
         registry = SceneLocalRegistry()
         registry._item_attr = item_attr
         registry._item_names = item_names
         registry._module_prefix = module_prefix
+        if effect_options is not None:
+            registry._effect_options = effect_options
         return registry
 
     def get(self, item_name: str, expected_class: type[T]) -> T:
@@ -89,6 +101,10 @@ class SceneLocalRegistry:
     def items(self) -> list[str]:
         """Return all registered item names in alphabetical order."""
         return sorted(self._item_names)
+
+    def option_declarations(self, item_name: str) -> dict[str, OptionDeclaration]:
+        """Return the **Effect option** declarations of local effect *item_name*; ``{}`` if none."""
+        return self._effect_options.get(item_name, {})
 
 
 class PackReference:

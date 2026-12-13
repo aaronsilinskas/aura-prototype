@@ -36,7 +36,10 @@ _GLOW_DECLARES = ("color", "label", "level", "speed")
 
 
 def _catalog(pack_tree) -> PackCatalog:
-    """Pack ``eo`` (``glow`` declares options, ``plain`` none); scene ``game`` with ``flash``."""
+    """Pack ``eo`` (``glow`` declares options, ``plain`` none); scene ``game`` likewise.
+
+    Scene ``game``'s ``flash`` declares ``speed``; its ``spark`` declares none.
+    """
     root = pack_tree.root("eo_card")
     pack_tree.effect_pack(
         root,
@@ -44,7 +47,12 @@ def _catalog(pack_tree) -> PackCatalog:
         items={"glow": _CAPTURING, "plain": _CAPTURING},
         effects={"glow": {"options": _GLOW_OPTIONS}},
     )
-    pack_tree.scene(root, "game", effects={"flash": _CAPTURING})
+    pack_tree.scene(
+        root,
+        "game",
+        effects={"flash": _CAPTURING, "spark": _CAPTURING},
+        effect_options={"flash": {"options": {"speed": _GLOW_OPTIONS["speed"]}}},
+    )
     return pack_tree.scan_roots(root)
 
 
@@ -184,11 +192,39 @@ def test_the_callers_options_dict_is_left_unchanged(manager: EffectManager) -> N
     assert options == {"label": "a", "speed": 3}
 
 
-def test_a_scene_local_effect_is_not_checked_until_scenes_declare_options(
+def _local_config(catalog: PackCatalog, item: str) -> EffectConfig:
+    local = catalog.scene_registry.get("game").local_effect_registry
+    return _config_of(local.get(item, EffectBuilder))
+
+
+def test_a_scene_local_effect_is_checked_against_its_scene_json_declaration(
+    manager: EffectManager,
+) -> None:
+    with pytest.raises(EffectOptionError) as excinfo:
+        manager.set_effect(Scope.PERSONAL, "scene.flash", {"anything": "goes"})
+
+    assert (excinfo.value.effect_name, excinfo.value.option) == ("scene.flash", "anything")
+    assert excinfo.value.declared == ("level", "speed")
+
+
+@pytest.mark.parametrize(("given", "built"), [(None, 0.5), (3, 1.0), (-1.0, 0.0)])
+def test_a_scene_local_option_is_clamped_and_filled_from_its_declaration(
+    manager: EffectManager, catalog: PackCatalog, given: float | None, built: float
+) -> None:
+    options: dict[str, object] = {} if given is None else {"speed": given}
+
+    manager.set_effect(Scope.PERSONAL, "scene.flash", options)
+
+    assert _local_config(catalog, "flash").get_option("speed") == built
+
+
+def test_a_scene_local_effect_with_no_declaration_rejects_any_option_but_level(
     manager: EffectManager, catalog: PackCatalog
 ) -> None:
-    manager.set_effect(Scope.PERSONAL, "scene.flash", {"anything": "goes"})
+    manager.set_effect(Scope.PERSONAL, "scene.spark", {"level": 4})
 
-    builder = catalog.scene_registry.get("game").local_effect_registry.get("flash", EffectBuilder)
-    config = _config_of(builder)
-    assert (config.get_option("anything"), config.get_option("level")) == ("goes", 1)
+    with pytest.raises(EffectOptionError) as excinfo:
+        manager.set_effect(Scope.PERSONAL, "scene.spark", {"color": 0xFF0000})
+
+    assert excinfo.value.declared == ("level",)
+    assert _local_config(catalog, "spark").get_option("level") == 4

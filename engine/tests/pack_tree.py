@@ -103,13 +103,16 @@ class PackTree:
         rules: dict[str, str] | None = None,
         sounds: Iterable[str] = (),
         scene_json: str | None = None,
+        effect_options: object = None,
         **fields: object,
     ) -> Path:
         """Create scene *name* under *root* and return its directory.
 
-        ``scene.json`` is built from *version*, *effect_packs*, *rule_packs* and
-        any extra *fields* (``ir_codec``, ``settings``, ``requires``), unless *scene_json*
-        gives its raw text instead.
+        *effects* and *rules* are its scene-local items. ``scene.json`` is built
+        from *version*, *effect_packs*, *rule_packs*, *effect_options* (its
+        ``effects`` section, the Scene-local effects' Effect option
+        declarations) and any extra *fields* (``ir_codec``, ``settings``,
+        ``requires``), unless *scene_json* gives its raw text instead.
         """
         scene_dir = root / "scenes" / name
         scene_dir.mkdir(parents=True, exist_ok=True)
@@ -119,6 +122,8 @@ class PackTree:
                 "effect_packs": effect_packs or [],
                 "rule_packs": rule_packs or [],
             }
+            if effect_options is not None:
+                data["effects"] = effect_options
             data.update(fields)
             scene_json = json.dumps(data)
         (scene_dir / "scene.json").write_text(scene_json)

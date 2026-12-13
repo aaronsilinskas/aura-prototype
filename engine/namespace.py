@@ -122,16 +122,17 @@ class ActiveSceneNamespace:
                 ) from exc
         return builder, pack_name, item_name
 
-    def option_declarations(
-        self, pack_name: str, effect_name: str
-    ) -> dict[str, OptionDeclaration] | None:
+    def option_declarations(self, pack_name: str, effect_name: str) -> dict[str, OptionDeclaration]:
         """Return the **Effect option** declarations of an effect ``resolve_effect`` returned.
 
-        ``None`` for a Scene-local effect (*pack_name* ``scene``): scenes do not
-        declare their effects' options yet, so those go unchecked.
+        A Scene-local effect's (*pack_name* ``scene``) come from the installed
+        scene's ``scene.json``, an Effect pack item's from its ``effects.json``.
         """
         if pack_name == _SCENE_PREFIX:
-            return None
+            local_effects = self._local_effects
+            if local_effects is None:
+                return {}
+            return local_effects.option_declarations(effect_name)
         return self._effect_registry.option_declarations(pack_name, effect_name)
 
     def resolve_clip(self, name: str) -> str:

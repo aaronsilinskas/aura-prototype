@@ -53,7 +53,7 @@ if TYPE_CHECKING:
 
 _REQUIRED_SCENE_KEYS = ("version", "effect_packs", "rule_packs")
 
-_SCENE_KEYS = _REQUIRED_SCENE_KEYS + ("settings", "ir_codec", "requires")
+_SCENE_KEYS = _REQUIRED_SCENE_KEYS + ("settings", "ir_codec", "requires", "effects")
 
 # The keys a scene.json pack reference may hold; only a Rule pack's may hold "settings".
 _PACK_REFERENCE_KEYS = ("name", "version", "settings")
@@ -490,7 +490,9 @@ def _scan_packs(root: str, root_name: str, kind: str, packs: list[_PackEntry]) -
             _reject_effect_manifest_keys(manifest, manifest_path)
             declarations: dict[str, SettingDeclaration] = {}
             requires: frozenset[str] = frozenset()
-            effect_options = _read_effect_options(manifest, manifest_path, item_names)
+            effect_options = _read_effect_options(
+                manifest, manifest_path, item_names, MalformedManifestError
+            )
         else:
             declarations = read_manifest_declarations(manifest, manifest_path)
             requires = _read_requires(manifest, manifest_path, MalformedManifestError)
@@ -523,40 +525,40 @@ def _reject_effect_manifest_keys(manifest: dict, path: str) -> None:
 
 
 def _read_effect_options(
-    manifest: dict, path: str, item_names: set[str]
+    data: dict,
+    path: str,
+    item_names: set[str],
+    malformed: Callable[[str, str], PackScanError],
 ) -> dict[str, dict[str, OptionDeclaration]]:
-    """Return each item's Effect option declarations from the *manifest*'s ``effects`` section.
+    """Return each item's Effect option declarations from the ``effects`` section of *data*.
 
-    An item the section leaves out declares no options.
+    *data* is an Effect pack's manifest or a scene's ``scene.json``, read from
+    *path*, and *item_names* its effects. An item the section leaves out
+    declares no options. ``malformed(path, reason)`` builds the error for a
+    badly shaped section.
 
     Raises:
-        MalformedManifestError: the section, or an item's entry in it, is not
-            shaped ``{item: {"options": {name: declaration}}}``, or names no
-            item of the pack.
+        PackScanError: from *malformed*: the section, or an item's entry in
+            it, is not shaped ``{item: {"options": {name: declaration}}}``, or
+            names no item.
         EffectOptionDeclarationError: a declaration is malformed.
         ReservedOptionError: an item declares ``level``.
     """
-    section = manifest.get("effects", {})
+    section = data.get("effects", {})
     if not isinstance(section, dict):
-        raise MalformedManifestError(path, "'effects' is not an object")
+        raise malformed(path, "'effects' is not an object")
     effect_options: dict[str, dict[str, OptionDeclaration]] = {}
     for effect, entry in section.items():
         if effect not in item_names:
-            raise MalformedManifestError(
-                path, f"'effects' names {effect!r}, not an item of the pack"
-            )
+            raise malformed(path, f"'effects' names {effect!r}, which is not one of its effects")
         if not isinstance(entry, dict):
-            raise MalformedManifestError(path, f"'effects' entry {effect!r} is not an object")
+            raise malformed(path, f"'effects' entry {effect!r} is not an object")
         for key in entry:
             if key not in _EFFECT_ITEM_KEYS:
-                raise MalformedManifestError(
-                    path, f"'effects' entry {effect!r} has unknown key {key!r}"
-                )
+                raise malformed(path, f"'effects' entry {effect!r} has unknown key {key!r}")
         options = entry.get("options", {})
         if not isinstance(options, dict):
-            raise MalformedManifestError(
-                path, f"'effects' entry {effect!r} 'options' is not an object"
-            )
+            raise malformed(path, f"'effects' entry {effect!r} 'options' is not an object")
         effect_options[effect] = _read_option_declarations(path, effect, options)
     return effect_options
 
@@ -599,7 +601,9 @@ def _scan_scenes(
                 "rule_packs": _read_pack_references(name, scene_json, data, "rule_packs"),
                 "ir_codec": _read_ir_codec(name, scene_json, data),
                 "local_rule_registry": _scan_local_items(scene_dir, scene_prefix, "rules"),
-                "local_effect_registry": _scan_local_items(scene_dir, scene_prefix, "effects"),
+                "local_effect_registry": _scan_local_effects(
+                    name, scene_json, data, scene_dir, scene_prefix
+                ),
                 "local_sound_map": _scan_sounds(_path.join(scene_dir, "sounds")),
             },
             source_path=scene_dir,
@@ -736,4 +740,20 @@ def _scan_local_items(scene_dir: str, scene_prefix: str, kind: str) -> SceneLoca
         return SceneLocalRegistry()
     return SceneLocalRegistry._from_items(
         _EXPORT_ATTR[kind], scan_item_names(item_dir), scene_prefix + "." + kind
+    )
+
+
+def _scan_local_effects(
+    scene: str, path: str, data: dict, scene_dir: str, scene_prefix: str
+) -> SceneLocalRegistry:
+    """Return the scene's local effects, with the Effect options its ``scene.json`` declares."""
+    item_dir = _path.join(scene_dir, "effects")
+    item_names = scan_item_names(item_dir) if _path.isdir(item_dir) else set()
+    effect_options = _read_effect_options(
+        data, path, item_names, lambda path, reason: MalformedSceneError(scene, path, reason)
+    )
+    if not item_names:
+        return SceneLocalRegistry()
+    return SceneLocalRegistry._from_items(
+        _EXPORT_ATTR["effects"], item_names, scene_prefix + ".effects", effect_options
     )

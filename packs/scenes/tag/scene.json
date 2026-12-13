@@ -50,5 +50,23 @@
       "default": 3.0,
       "description": "Seconds an empty magazine takes to reload."
     }
+  },
+  "effects": {
+    "reload": {
+      "options": {
+        "duration": {
+          "type": "float",
+          "description": "Seconds the fill takes to go from empty to full."
+        }
+      }
+    },
+    "warning_pulse": {
+      "options": {
+        "pulse_duration": {
+          "type": "float",
+          "description": "Seconds per pulse, split evenly between brightening and darkening."
+        }
+      }
+    }
   }
 }
