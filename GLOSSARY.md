@@ -37,11 +37,16 @@ A value object holding an ordered sequence of abstract haptic constants — effe
 _Avoid_: raw DRV2605L waveform IDs; `HapticConfig` (collides with the device-config `I2CDeviceConfig` haptics section, which gates hardware presence — a different axis)
 
 ### EffectConfig
-Runtime configuration passed to effect builders at construction: `resolution`, effect-specific `options`, and `listeners`.
+Runtime configuration passed to effect builders at construction: `resolution`, the effect's **Effect options** (checked against their declaration, with defaults filled in), and `listeners`.
+_Avoid_: a default in the builder's `get_option` call (the declaration holds it)
 
 ### Effect pack
-A named, versioned directory of effect items, each exporting an `EffectBuilder`, whose **Pack manifest** states only its version; shared and cross-scene. It declares no **Settings**: an effect is tuned per use, by the `options` the rule that starts it passes.
+A named, versioned directory of effect items, each exporting an `EffectBuilder`, whose **Pack manifest** states its version and declares each item's **Effect options**; shared and cross-scene. It declares no **Settings**: an effect is tuned per use, by the options the rule that starts it passes.
 _Avoid_: calling a scene-local effect set a "pack" (a pack is shared, versioned, cross-scene); declaring Settings or **Required capabilities** in its manifest (both rejected by the scan)
+
+### Effect option
+A named, typed value that a rule passes to an **Effect** when it starts it, declared with a default unless it is required, and an optional range. An **Effect pack** declares its items' options; a scene declares its **Scene-local effects**' options. A *live* option can also change on the running effect through its **EffectReceipt**; any other option is fixed when the effect is built. A value outside its range is clamped. `level` is one the engine reserves (**Effect Level**). An effect pack's options are part of its versioned interface (ADR-0018).
+_Avoid_: "Setting" (a start-up value for a scene or **Rule pack**); "param", "knob", "config key"; "runtime option" (say *live*); declaring `level` (reserved)
 
 ### Rule pack
 A named, versioned directory of rule items, each exporting a `GameRule`, whose **Pack manifest** states its version, declares its **Settings** and lists its **Required capabilities**; shared and cross-scene.
@@ -66,11 +71,11 @@ A value that may be constant or computed fresh each sample.
 A function mapping a normalized position in `[0, 1]` to an output value.
 
 ### Layer
-A composable simulation unit used by `EffectPixels` subclasses; **Renderers** turn layers into pixel output.
-_Avoid_: importing layer helpers from anywhere other than `effects.layers`
+A composable simulation unit used by `EffectPixels` subclasses that renders a whole frame of values in one call, into a list its **Renderer** owns (ADR-0019); **Renderers** turn layers into pixel output.
+_Avoid_: importing layer helpers from anywhere other than `effects.layers`; sampling a layer one pixel at a time; giving a layer its own palette (the Renderer maps values to colours)
 
 ### Renderer
-An `EffectPixels` that turns one or more **Layers** into pixels every frame. The stock renderers in `effects.layers` cover one layer through a palette, layers' samples summed and clamped through a palette, layers' colours added, and a progress fill in one colour. An effect whose loop matches one subclasses it, adding only its own verbs and update.
+An `EffectPixels` that turns one or more **Layers** into pixels every frame. The stock renderers in `effects.layers` cover one layer through a palette, layers' values summed and clamped through a palette, layers' colours added, and a progress fill in one colour. An effect whose loop matches one subclasses it, adding only its own verbs and update.
 _Avoid_: "compositor"; re-typing a stock render loop in a pack or scene; putting `name` on a renderer (it belongs on `Effect`)
 
 ### GameRule
@@ -126,7 +131,7 @@ A value that replaces a declared **Setting**'s default for one scene: written by
 _Avoid_: "initial data"; changing a scene's resolved Settings after the scan
 
 ### Pack manifest
-The JSON file in an **Effect pack** or **Rule pack** that states the pack's version; a Rule pack's also declares its **Settings** and lists its **Required capabilities**, both part of its versioned interface.
+The JSON file in an **Effect pack** or **Rule pack** that states the pack's version; an Effect pack's also declares its items' **Effect options**, and a Rule pack's declares its **Settings** and lists its **Required capabilities**, all part of the pack's versioned interface.
 _Avoid_: `version.txt`
 
 ### Scene Config
@@ -154,7 +159,7 @@ _Avoid_: an "optional" or "uses" list; checking every installed scene at boot; r
 _Avoid_: classifying by message text; a silent no-op for a send on missing hardware; raising it for a **Persisted scene** the boot can fall back from
 
 ### Scene-local effect / Scene-local rule
-An effect or rule loaded from an `effects/` or `rules/` subdirectory inside a scene's own folder, private to it and addressed with the reserved `scene.` prefix. Unlike an **Effect pack** it has no version.
+An effect or rule loaded from an `effects/` or `rules/` subdirectory inside a scene's own folder, private to it and addressed with the reserved `scene.` prefix. Unlike an **Effect pack** it has no version. A scene-local effect's **Effect options** are declared in `scene.json`.
 _Avoid_: "private pack"; putting scene-only code under `packs/`
 
 ### Scene-local sound
@@ -245,6 +250,10 @@ _Avoid_: string keys; a hand-made `EffectVerb("…")` outside its emitter; "even
 The `ValueError` that `set_effect`/`add_effect` raise, before anything in scope stops, when a built effect keys `clips` or `patterns` on a verb it can never emit (anything but `EffectVerb.START`, `EffectVerb.STOP` and its pixels' `VERBS`), or keys a clip on `EffectVerb.STOP`. Carries the qualified effect name, the modality (`"clips"`/`"patterns"`), the offending verb and the verbs the effect emits (ADR-0006).
 _Avoid_: confusing with **Registry lookup errors** (every name resolved; the key is wrong); rejecting a `STOP` haptic pattern (allowed: an effect may buzz as it ends)
 
+### EffectOptionError
+The `ValueError` that `set_effect`/`add_effect` raise, before anything in scope stops, for an **Effect option** that is undeclared, of the wrong type or required and missing, and that `EffectReceipt.set_option` raises for one that is undeclared, not live or of the wrong type. Carries the qualified effect name, the option name and the options the effect declares (or, from `set_option`, its live ones) (ADR-0018).
+_Avoid_: raising it for a value out of range (clamped); classifying by message text; confusing with a **PackScanError** (a bad declaration, or a bad option in a Setting, found by the scan)
+
 ### Merge strategy
 The per-scope policy deciding how a scope's stack of layered effect buffers becomes shown pixels; set per rule via `EffectControls.set_merge_strategy`, defaulting to **Split**. A booted scene and every **Overlay** start on Split; popping an overlay puts back the strategies of the scene it covered. **Split** and **Additive** are the strategies.
 _Avoid_: making it a per-output or `aura-device.json` choice; holding merge state on the output; a global (non-per-scope) strategy
@@ -262,19 +271,19 @@ The mathematical detail level at which an effect generates animation data, indep
 _Avoid_: conflating resolution with pixel count
 
 ### EffectReceipt
-A handle returned when an effect starts; `stop()` marks it for removal next tick. Carries `brightness` and `loudness`, each in `[0.0, 1.0]`, that rules set directly to vary intensity without restarting.
-_Avoid_: using `options["brightness"]` as a runtime control (change `receipt.brightness`); values outside `[0.0, 1.0]` (raises `ValueError`)
+A handle returned when an effect starts; `stop()` marks it for removal next tick, and replacing the effect on all its keys stops it too. Carries `brightness` and `loudness`, each clamped to `[0.0, 1.0]`, that rules set directly to vary intensity without restarting, and changes a live **Effect option** on the running effect with `set_option`. On a stopped receipt, `set_option` does nothing.
+_Avoid_: using `options["brightness"]` as a runtime control (change `receipt.brightness`); re-issuing `set_effect` to change a live option; calling it "update" (that names the engine's tick)
 
 ### Idle effect
 A low-level, looping effect on a scope when no active game logic requires a response; replaced when an active effect starts, restored when it ends.
 _Avoid_: "ambient effect"/"background effect" (`Scope.AMBIENT` is a routing destination, not a description of idle effects)
 
 ### Progress bar
-A linear fill effect (`basic.progress`) lighting pixels from first toward last in proportion to a build-time `progress` value in `[0.0, 1.0]`, with an anti-aliased boundary pixel.
-_Avoid_: confusing `progress` with `Game Level` or receipt `brightness`; treating `progress` as runtime-mutable
+A linear fill effect (`basic.progress`) lighting pixels from first toward last in proportion to a `progress` value in `[0.0, 1.0]`, with an anti-aliased boundary pixel. `progress` and `color` are live **Effect options**.
+_Avoid_: confusing `progress` with `Game Level` or receipt `brightness`; re-issuing `set_effect` to move the fill (use `set_option`)
 
 ### Effect Level
-A 1–10 integer `level` option controlling an effect's visual/audio intensity; a build-time parameter, not a game concept. A missing level is 1, and one outside 1–10 is clamped to the nearest end. Values scale across it the same way they scale across a **Game Level**, through the one interpolation both share.
+A 1–10 integer `level` **Effect option** controlling an effect's visual/audio intensity, reserved by the engine so every effect accepts it without declaring it; a build-time parameter, not a game concept. A missing level is 1, and one outside 1–10 is clamped to the nearest end. Values scale across it the same way they scale across a **Game Level**, through the one interpolation both share.
 _Avoid_: using `level` as a runtime control; conflating with `Game Level`; reading or clamping the `level` option in each builder (read it once, the Effect Level's way); a second level interpolation for effects
 
 ### Game Level
