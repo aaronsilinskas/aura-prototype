@@ -4,7 +4,7 @@ from effects.effect import Effect, EffectConfig, EffectVerb
 from effects.layers.add_samples_renderer import AddSamplesRenderer
 from effects.layers.bolt_layer import BoltLayer
 from effects.level import effect_level
-from effects.palette import PaletteLUT256
+from effects.palette import Palette, PaletteLUT256
 from engine.effects.builder import EffectBuilder
 
 TYPE_CHECKING = False
@@ -31,7 +31,7 @@ class LightningEffect(AddSamplesRenderer):
     def __init__(
         self,
         bolts: list[BoltLayer],
-        palette: PaletteLUT256,
+        palette: Palette,
         config: EffectConfig,
     ) -> None:
         super().__init__(bolts, palette)

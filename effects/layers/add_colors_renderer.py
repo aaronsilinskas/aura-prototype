@@ -6,7 +6,7 @@ TYPE_CHECKING = False
 
 if TYPE_CHECKING:
     from effects.layers.layer import Layer
-    from effects.palette import PaletteLUT256
+    from effects.palette import Palette
 
 
 class AddColorsRenderer(EffectPixels):
@@ -19,7 +19,7 @@ class AddColorsRenderer(EffectPixels):
 
     __slots__ = ["_layers", "_values"]
 
-    def __init__(self, layers: list[tuple[Layer, PaletteLUT256]]) -> None:
+    def __init__(self, layers: list[tuple[Layer, Palette]]) -> None:
         self._layers = layers
         self._values: list[float] = []
 

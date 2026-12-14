@@ -1,6 +1,6 @@
 from effects.effect import EffectPixels, PixelBuffer
 from effects.layers.layer import Layer
-from effects.palette import PaletteLUT256
+from effects.palette import Palette
 
 
 class LayerRenderer(EffectPixels):
@@ -13,7 +13,7 @@ class LayerRenderer(EffectPixels):
 
     __slots__ = ["_layer", "_palette", "_values"]
 
-    def __init__(self, layer: Layer, palette: PaletteLUT256) -> None:
+    def __init__(self, layer: Layer, palette: Palette) -> None:
         self._layer = layer
         self._palette = palette
         self._values: list[float] = []

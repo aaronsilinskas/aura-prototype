@@ -8,7 +8,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from effects.layers.layer import Layer
-    from effects.palette import PaletteLUT256
+    from effects.palette import Palette
 
 
 class AddSamplesRenderer(EffectPixels):
@@ -21,7 +21,7 @@ class AddSamplesRenderer(EffectPixels):
 
     __slots__ = ["_layers", "_palette", "_values"]
 
-    def __init__(self, layers: Sequence[Layer], palette: PaletteLUT256) -> None:
+    def __init__(self, layers: Sequence[Layer], palette: Palette) -> None:
         self._layers = layers
         self._palette = palette
         self._values: list[float] = []
