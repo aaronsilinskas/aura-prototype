@@ -1,4 +1,4 @@
-"""The looks Tag's wrapper effects fix, which expose none of their inner effect's options."""
+"""The looks Tag's wrapper effects fix, which expose none of their base's options."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import pytest
 
 from effects.effect import Effect, PixelBuffer
 from engine.effect_options import EffectOptionError
-from packs.tests.effect_options_helper import build_declared
+from packs.tests.effect_options_helper import build_declared, check_derived_look
 
 
 def _build(effect: str, options: dict[str, object] | None = None) -> Effect:
@@ -85,3 +85,13 @@ def test_warning_pulse_spends_half_its_duration_brightening_and_half_darkening()
     assert _render(_warning_pulse(two_seconds), elapsed=0.5) == _HALF_GRAY
     assert _render(_warning_pulse(two_seconds), elapsed=1.0) == _WHITE
     assert _render(_warning_pulse(two_seconds), elapsed=1.5) == _HALF_GRAY
+
+
+@pytest.mark.parametrize("pulse_duration", [0.0, 0.1, 10.0, 60.0], ids=lambda d: f"{d} s")
+def test_warning_pulse_at_its_pulse_duration_limits_derives_a_look_basic_pulse_accepts(
+    pulse_duration: float,
+) -> None:
+    options: dict[str, object] = {"pulse_duration": pulse_duration}
+
+    check_derived_look("scene.warning_pulse", options, scene="tag")
+    assert _warning_pulse(options).pixels is not None

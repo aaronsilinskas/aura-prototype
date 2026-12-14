@@ -1145,21 +1145,25 @@ def _make_pulse_clip_manager(
     )
 
 
-# A scene-local effect that reuses sfx.pulse's pixels and keys a clip on
-# PulseEffect.PEAK without declaring any verb itself.
+# An effect with its own builder that reuses basic.pulse's pixels, built from
+# a look it gives in full, and keys a clip on PulseEffect.PEAK without declaring
+# any verb itself.
 _PULSE_WRAPPER_ITEM = (
-    "from effects.effect import AudioPlaybackConfig, Effect, EffectAudio\n"
+    "from effects.effect import AudioPlaybackConfig, Effect, EffectAudio, EffectConfig\n"
     "from engine.effects.builder import EffectBuilder\n"
     "from packs.effects.basic.helpers.pulse_effect import PulseEffect\n"
+    "from packs.effects.basic.pulse import BUILD as PULSE\n"
     "_AUDIO = EffectAudio({PulseEffect.PEAK: AudioPlaybackConfig('sfx.boom', loop=False)})\n"
+    "_LOOK = {'start_color': 0, 'end_color': 0xFFFFFF, 'brighten_duration': 0.5,\n"
+    "         'on_duration': 0.5, 'darken_duration': 0.5, 'off_duration': 0.5}\n"
     "class _Wrapper(EffectBuilder):\n"
     "    def __call__(self, name, config):\n"
-    "        pulse = config.build_inner('sfx.pulse', {})\n"
-    "        return Effect(name, pixels=pulse.pixels, audio=_AUDIO)\n"
+    "        look = EffectConfig(config.resolution, _LOOK, config.listeners)\n"
+    "        return Effect(name, pixels=PULSE(name, look).pixels, audio=_AUDIO)\n"
     "BUILD = _Wrapper()\n"
 )
 
-# basic.pulse brightens for 0.5 s by default, so one 0.6 s tick crosses its peak.
+# Both pulses brighten for 0.5 s (basic.pulse's default), so one 0.6 s tick crosses the peak.
 _PAST_PULSE_PEAK = 0.6
 
 

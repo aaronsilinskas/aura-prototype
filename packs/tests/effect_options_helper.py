@@ -5,8 +5,9 @@ from __future__ import annotations
 from pathlib import Path
 
 from effects.effect import EffectConfig
-from engine.effect_options import check_options
+from engine.effect_options import check_options, check_wrapped_options
 from engine.effects.admin import SceneView
+from engine.effects.builder import ComposedEffectBuilder
 from engine.namespace import ActiveSceneNamespace
 from engine.pack_catalog import PackCatalog, scan_pack_roots
 
@@ -49,7 +50,7 @@ def declared_config(
     *effect* is qualified: ``pack.item``, or ``scene.item`` for one of
     *scene*'s local effects. *options* are checked against the item's
     declaration, clamped and filled with the declared defaults, as at
-    ``set_effect``, and the config can build a wrapper's inner effect.
+    ``set_effect``. Resolving *effect* resolves a wrapper's base, as there.
 
     Raises:
         EffectOptionError: *options* fail the declaration.
@@ -57,7 +58,7 @@ def declared_config(
     namespace = _namespace(scene)
     _, pack, item = namespace.resolve_effect(effect)
     checked = check_options(effect, namespace.option_declarations(pack, item), options or {})
-    return EffectConfig(resolution, checked, listeners, namespace.build_inner)
+    return EffectConfig(resolution, checked, listeners)
 
 
 def build_declared(
@@ -71,8 +72,30 @@ def build_declared(
     """Build Effect item *effect* from *options* as ``set_effect`` does; see ``declared_config``.
 
     Raises:
-        EffectOptionError: *options*, or the options a wrapper passes to its
-            inner effect, fail their declaration.
+        EffectOptionError: *options* fail the declaration, or the options a
+            wrapper fixes fail its base's (``WrapperOptionError``).
     """
-    outer = EffectConfig(resolution, None, listeners)
-    return _namespace(scene).build_inner(effect, options or {}, outer)
+    config = declared_config(
+        effect, options, scene=scene, resolution=resolution, listeners=listeners
+    )
+    builder, _, item = _namespace(scene).resolve_effect(effect)
+    return builder(item, config)
+
+
+def check_derived_look(effect: str, options: dict[str, object], *, scene: str) -> None:
+    """Check the base options wrapper *effect* derives from *options* as if it fixed them.
+
+    ``derive_options`` is never checked at build, so a test of its limits calls this.
+
+    Raises:
+        WrapperOptionError: the derived options fail the base's declaration.
+    """
+    namespace = _namespace(scene)
+    builder, _, _ = namespace.resolve_effect(effect)
+    assert isinstance(builder, ComposedEffectBuilder)
+    assert builder.base is not None
+    look = dict(builder.fixed_options)
+    builder.derive_options(declared_config(effect, options, scene=scene), look)
+    _, base_pack, base_item = namespace.resolve_effect(builder.base)
+    base_declarations = namespace.option_declarations(base_pack, base_item)
+    check_wrapped_options(effect, {}, builder.base, base_declarations, look)

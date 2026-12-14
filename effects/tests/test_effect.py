@@ -42,25 +42,6 @@ def test_copy_options_returns_every_option_in_a_copy_the_config_does_not_share()
     assert config.get_option("color") == "red"
 
 
-def test_build_inner_hands_the_engine_the_effect_options_and_this_config() -> None:
-    calls: list[tuple[str, dict[str, object], EffectConfig]] = []
-    built = Effect("pulse")
-
-    def inner_builder(effect: str, options: dict[str, object], outer: EffectConfig) -> Effect:
-        calls.append((effect, options, outer))
-        return built
-
-    config = EffectConfig(resolution=10, inner_builder=inner_builder)
-
-    assert config.build_inner("basic.pulse", {"end_color": 1}) is built
-    assert calls == [("basic.pulse", {"end_color": 1}, config)]
-
-
-def test_build_inner_raises_on_a_config_no_engine_made() -> None:
-    with pytest.raises(RuntimeError, match=r"basic\.pulse"):
-        EffectConfig(resolution=10).build_inner("basic.pulse", {})
-
-
 def test_notify_listeners_is_silent_when_no_listeners_are_registered() -> None:
     config = EffectConfig(resolution=10)
 

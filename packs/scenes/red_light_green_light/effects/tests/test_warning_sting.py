@@ -9,7 +9,7 @@ import pytest
 from effects.effect import Effect, EffectVerb, PixelBuffer
 from engine.effect_options import EffectOptionError
 from packs.effects.basic.helpers.pulse_effect import PulseEffect
-from packs.tests.effect_options_helper import build_declared
+from packs.tests.effect_options_helper import build_declared, check_derived_look
 
 _YELLOW = 0xFFFF00
 _HALF_YELLOW = 0x7F7F00
@@ -90,3 +90,13 @@ def test_warning_sting_requires_its_pulse_duration() -> None:
         _sting({})
 
     assert excinfo.value.option == "pulse_duration"
+
+
+@pytest.mark.parametrize("pulse_duration", [0.0, 0.1, 10.0, 60.0], ids=lambda d: f"{d} s")
+def test_warning_sting_at_its_pulse_duration_limits_derives_a_look_basic_pulse_accepts(
+    pulse_duration: float,
+) -> None:
+    options: dict[str, object] = {"pulse_duration": pulse_duration}
+
+    check_derived_look("scene.warning_sting", options, scene="red_light_green_light")
+    assert _sting(options).pixels is not None

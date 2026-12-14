@@ -35,9 +35,6 @@ EffectVerb.STOP = EffectVerb("stop")
 
 EffectListenerFunc: TypeAlias = "Callable[[EffectVerb], None]"
 
-InnerEffectBuildFunc: TypeAlias = "Callable[[str, dict[str, object], EffectConfig], Effect]"
-"""Builds a wrapper's inner effect: ``(qualified name, options, the wrapper's config)``."""
-
 
 def _reject_non_verb_keys(field: str, keys: Iterable[object]) -> None:
     for key in keys:
@@ -192,20 +189,17 @@ class EffectConfig:
       - ``resolution`` is clamped to a minimum of ``1`` at construction.
     """
 
-    __slots__ = ["_inner_builder", "_options", "listeners", "resolution"]
+    __slots__ = ["_options", "listeners", "resolution"]
 
     def __init__(
         self,
         resolution: int,
         options: dict[str, object] | None = None,
         listeners: list[EffectListenerFunc] | None = None,
-        inner_builder: InnerEffectBuildFunc | None = None,
     ) -> None:
         self.resolution = max(1, resolution)
         self._options = options if options is not None else {}
         self.listeners = listeners if listeners is not None else []
-        # Set by the engine; what ``build_inner`` calls.
-        self._inner_builder = inner_builder
 
     def get_option(self, key: str) -> Any:
         """Return the **Effect option** stored at ``key``.
@@ -220,28 +214,8 @@ class EffectConfig:
         return self._options[key]
 
     def copy_options(self) -> dict[str, object]:
-        """Return a copy of every option, for a wrapper effect to pass on to its inner effect."""
+        """Return a copy of every option, for a wrapper effect to pass on to its base."""
         return dict(self._options)
-
-    def build_inner(self, effect: str, options: dict[str, object]) -> Effect:
-        """Build the qualified *effect*, which a wrapper effect is built over, from *options*.
-
-        The engine checks *options* against *effect*'s own declared **Effect
-        options**, clamps them and fills its defaults, as at ``set_effect``.
-        The inner effect gets only *options*, plus this config's resolution
-        and listeners.
-
-        Raises:
-            EffectOptionError: *options* fail *effect*'s declaration; the
-                error names *effect*.
-            RegistryError: *effect* does not resolve in the active scene.
-            RuntimeError: this config was not made by the engine, so it has
-                nothing to build *effect* with.
-        """
-        inner_builder = self._inner_builder
-        if inner_builder is None:
-            raise RuntimeError(f"Cannot build inner effect '{effect}': no engine made this config")
-        return inner_builder(effect, options, self)
 
     def notify_listeners(self, verb: EffectVerb) -> None:
         """Announce ``verb`` to every registered listener, in registration order."""

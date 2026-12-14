@@ -2,8 +2,8 @@
 
 A builder reads its options with no default of its own, so an option it reads
 that its pack's ``effects.json``, or its scene's ``scene.json``, doesn't
-declare fails here. So does a wrapper passing its inner effect an option that
-the inner effect doesn't declare.
+declare fails here. So does a wrapper whose fixed options fail its base's
+declaration, which the engine checks only when it first resolves the wrapper.
 """
 
 from __future__ import annotations

@@ -2,7 +2,15 @@
 
 from __future__ import annotations
 
-__all__ = ["LEVEL", "RESERVED_FIELDS", "EffectOptionError", "LiveOptions", "check_options"]
+__all__ = [
+    "LEVEL",
+    "RESERVED_FIELDS",
+    "EffectOptionError",
+    "LiveOptions",
+    "WrapperOptionError",
+    "check_options",
+    "check_wrapped_options",
+]
 
 from effects.level import EFFECT_TOP_LEVEL
 from engine.settings import OptionDeclaration
@@ -51,6 +59,19 @@ class EffectOptionError(ValueError):
         else:
             listed = "it has no live options"
         super().__init__(f"Effect '{effect_name}' option '{option}' {problem} ({listed})")
+
+
+class WrapperOptionError(EffectOptionError):
+    """A wrapper effect fixes a bad option of its base, or declares one of the base's options.
+
+    *effect_name* is the base and *wrapper* the wrapper, both qualified.
+    """
+
+    def __init__(
+        self, wrapper: str, effect_name: str, option: str, problem: str, declared: tuple[str, ...]
+    ) -> None:
+        self.wrapper = wrapper
+        super().__init__(effect_name, option, problem, declared)
 
 
 class LiveOptions:
@@ -128,6 +149,51 @@ def check_options(
         if name not in checked:
             _check_one(effect_name, name, declaration, checked, declarations)
     return checked
+
+
+def check_wrapped_options(
+    wrapper: str,
+    declarations: dict[str, OptionDeclaration],
+    base: str,
+    base_declarations: dict[str, OptionDeclaration],
+    fixed: dict[str, object],
+) -> dict[str, object]:
+    """Return the options *wrapper* builds *base* with: *fixed*, plus *base*'s declared defaults.
+
+    *declarations* are the wrapper's own. Unlike ``check_options``, nothing
+    is clamped: a fixed option out of its declared range is an error.
+
+    Raises:
+        WrapperOptionError: the wrapper declares an option *base* declares
+            too (it may not expose one), or a fixed option is undeclared, of
+            the wrong type or out of range, or a required one is not fixed.
+    """
+    names = _names(base_declarations)
+    for name in declarations:
+        if name in base_declarations:
+            problem = f"is declared by wrapper '{wrapper}' too, which may not expose it"
+            raise WrapperOptionError(wrapper, base, name, problem, names)
+    resolved: dict[str, object] = {}
+    for name, value in fixed.items():
+        declaration = _LEVEL_DECLARATION if name == LEVEL else base_declarations.get(name)
+        if declaration is None:
+            problem = f"is not declared, but wrapper '{wrapper}' fixes it"
+            raise WrapperOptionError(wrapper, base, name, problem, names)
+        if not _accepts(declaration, value):
+            problem = f"is {value!r} in wrapper '{wrapper}', not a {declaration.type_name}"
+            raise WrapperOptionError(wrapper, base, name, problem, names)
+        coerced = declaration.coerce(value)
+        if declaration.clamp(coerced) != coerced:
+            problem = f"is {value!r} in wrapper '{wrapper}', out of its range"
+            raise WrapperOptionError(wrapper, base, name, problem, names)
+        resolved[name] = coerced
+    for name, declaration in base_declarations.items():
+        if name not in resolved:
+            if declaration.required:
+                problem = f"is required, but wrapper '{wrapper}' does not fix it"
+                raise WrapperOptionError(wrapper, base, name, problem, names)
+            resolved[name] = declaration.coerce(declaration.default)
+    return resolved
 
 
 def _check_one(
