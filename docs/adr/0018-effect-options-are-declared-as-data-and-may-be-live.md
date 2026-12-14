@@ -16,7 +16,7 @@ Before this change, a builder read each option with a default in code. A mistype
 - `receipt.brightness` and `receipt.loudness` clamp to `[0.0, 1.0]` as well, where they used to raise.
 - A default lives only in its declaration; a builder reads an option with no default of its own.
 - `level` is reserved by the engine, as the **Effect Level** defines it; an effect never declares it.
-- A wrapper declares only the options it exposes; the options it passes to the effect it wraps are checked against that effect's declaration.
+- A wrapper declares only the options it exposes, and none the effect it wraps declares. The options it fixes are checked against that effect's declaration once, when the engine first resolves the wrapper, and are never clamped: an out-of-range one is an error. Options a wrapper derives from its own when it builds are not checked; tests pin them at the limits of the options they come from.
 - An Effect pack's options are part of its versioned interface (ADR-0017):
   - **Minor bump:** adding an option that has a default, or making an option live.
   - **Major bump:** adding a required option; removing, renaming or retyping one; narrowing its range; or making a live option build-time.

@@ -11,7 +11,7 @@ from __future__ import annotations
 import pytest
 
 from effects.effect import EffectConfig
-from engine.effect_options import EffectOptionError
+from engine.effect_options import EffectOptionError, WrapperOptionError
 from engine.effects.admin import SceneView
 from engine.effects.builder import EffectBuilder
 from engine.effects.manager import EffectManager
@@ -42,20 +42,6 @@ def _wrapper(fixed: dict[str, object]) -> str:
     )
 
 
-# A wrapper with its own builder: it exposes ``tint`` and passes it on as ``color``.
-_HAND_WRAPPER = """
-from engine.effects.builder import EffectBuilder
-
-class _Builder(EffectBuilder):
-    def __call__(self, name, config):
-        return config.build_inner(
-            "eo.glow", {"label": "by hand", "color": config.get_option("tint"), "shade": 1}
-        )
-
-BUILD = _Builder()
-"""
-
-
 def _catalog(pack_tree) -> PackCatalog:
     """Pack ``eo`` (``glow`` declares options, ``plain`` none); scene ``game`` likewise.
 
@@ -75,14 +61,16 @@ def _catalog(pack_tree) -> PackCatalog:
         effects={
             "flash": _CAPTURING,
             "spark": _CAPTURING,
-            "glow_fixed": _wrapper({"label": "fixed", "speed": 2.0}),
+            "glow_fixed": _wrapper({"label": "fixed", "speed": 0.75}),
             "glow_typo": _wrapper({"label": "fixed", "colour": 0xFF0000}),
             "glow_wrong_type": _wrapper({"label": 7}),
-            "glow_by_hand": _HAND_WRAPPER,
+            "glow_too_fast": _wrapper({"label": "fixed", "speed": 2.0}),
+            "glow_unlabelled": _wrapper({}),
+            "glow_exposing": _wrapper({"label": "fixed"}),
         },
         effect_options={
             "flash": {"options": {"speed": _GLOW_OPTIONS["speed"]}},
-            "glow_by_hand": {"options": {"tint": {"type": "int", "default": 0x00FF00}}},
+            "glow_exposing": {"options": {"color": _GLOW_OPTIONS["color"]}},
         },
     )
     return pack_tree.scan_roots(root)
@@ -263,7 +251,7 @@ def test_a_scene_local_effect_with_no_declaration_rejects_any_option_but_level(
     assert _local_config(catalog, "spark").get_option("level") == 4
 
 
-def test_a_wrapper_builds_its_inner_effect_from_the_options_it_fixes_checked(
+def test_a_wrapper_builds_its_base_from_its_fixed_options_and_the_bases_defaults(
     manager: EffectManager, catalog: PackCatalog
 ) -> None:
     manager.set_effect(Scope.PERSONAL, "scene.glow_fixed", {"level": 3})
@@ -271,7 +259,7 @@ def test_a_wrapper_builds_its_inner_effect_from_the_options_it_fixes_checked(
     config = _built_config(catalog, "glow")
     assert [config.get_option(name) for name in ("label", "speed", "color", "level")] == [
         "fixed",
-        1.0,
+        0.75,
         0xFFFFFF,
         3,
     ]
@@ -282,22 +270,30 @@ def test_a_wrapper_builds_its_inner_effect_from_the_options_it_fixes_checked(
     [
         pytest.param("glow_typo", "colour", id="unknown key"),
         pytest.param("glow_wrong_type", "label", id="wrong type"),
-        pytest.param("glow_by_hand", "shade", id="unknown key from a wrapper's own builder"),
+        pytest.param("glow_too_fast", "speed", id="out of range, not clamped"),
+        pytest.param("glow_unlabelled", "label", id="required option not fixed"),
+        pytest.param("glow_exposing", "color", id="the wrapper declares a base option"),
     ],
 )
-def test_a_wrapper_passing_a_bad_option_raises_effect_option_error_naming_the_inner_effect(
+def test_a_wrapper_whose_options_clash_with_its_base_fails_its_first_set_effect_naming_both(
     manager: EffectManager, wrapper: str, option: str
 ) -> None:
     running = manager.set_effect(Scope.PERSONAL, "eo.plain", {})
 
-    with pytest.raises(EffectOptionError) as excinfo:
+    with pytest.raises(WrapperOptionError) as excinfo:
         manager.set_effect(Scope.PERSONAL, "scene." + wrapper, {})
 
-    assert (excinfo.value.effect_name, excinfo.value.option) == ("eo.glow", option)
+    error = excinfo.value
+    assert (error.wrapper, error.effect_name, error.option) == (
+        "scene." + wrapper,
+        "eo.glow",
+        option,
+    )
+    assert "scene." + wrapper in str(error)
     assert not running.is_stopped()
 
 
-def test_a_wrapper_rejects_an_option_of_its_inner_effect_it_does_not_expose(
+def test_a_wrapper_rejects_an_option_of_its_base_it_does_not_expose(
     manager: EffectManager,
 ) -> None:
     with pytest.raises(EffectOptionError) as excinfo:

@@ -258,7 +258,7 @@ class EffectManager(EffectControls, EffectAdmin):
         def scoped_listener(verb: EffectVerb) -> None:
             self._emit(entry, verb, entry.keys)
 
-        config = EffectConfig(resolution, options, [scoped_listener], self._namespace.build_inner)
+        config = EffectConfig(resolution, options, [scoped_listener])
         entry.effect = builder(effect_name, config)
 
         receipt = EffectReceipt(
