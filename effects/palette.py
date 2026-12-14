@@ -10,6 +10,20 @@ class Palette:
         """Return a packed RGB color for a normalized ``value`` in ``[0.0, 1.0]``."""
         raise NotImplementedError("Palette implementations must implement lookup()")
 
+    def paint(self, values: list[float], count: int, pixels: list[int]) -> None:
+        """Write the color ``lookup`` gives each of ``values[:count]`` to ``pixels[:count]``.
+
+        One call maps a whole frame, so a Renderer pays no call per pixel.
+        """
+        raise NotImplementedError("Palette implementations must implement paint()")
+
+    def add_paint(self, values: list[float], count: int, pixels: list[int]) -> None:
+        """Add the color ``lookup`` gives each of ``values[:count]`` to ``pixels[:count]``.
+
+        Each channel adds on its own and caps at ``255``.
+        """
+        raise NotImplementedError("Palette implementations must implement add_paint()")
+
 
 class PaletteLUT256(Palette):
     """A 256-entry lookup table palette built from a compact palette definition.
@@ -87,10 +101,6 @@ class PaletteLUT256(Palette):
         return self.colors[index]
 
     def paint(self, values: list[float], count: int, pixels: list[int]) -> None:
-        """Write the color ``lookup`` gives each of ``values[:count]`` to ``pixels[:count]``.
-
-        One call maps a whole frame, so a Renderer pays no call per pixel.
-        """
         colors = self.colors
         low = colors[0]
         high = colors[255]
@@ -104,10 +114,6 @@ class PaletteLUT256(Palette):
                 pixels[i] = colors[int(v * 255.0)]
 
     def add_paint(self, values: list[float], count: int, pixels: list[int]) -> None:
-        """Add the color ``lookup`` gives each of ``values[:count]`` to ``pixels[:count]``.
-
-        Each channel adds on its own and caps at ``255``.
-        """
         colors = self.colors
         low = colors[0]
         high = colors[255]

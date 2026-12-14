@@ -137,7 +137,7 @@ A map of where the major types live. Authoritative term meanings are in [`GLOSSA
 | `AddColorsRenderer` | `effects/layers/add_colors_renderer.py` | Composites layers by summing packed RGB colors: each layer fills the renderer's value list, which its own palette adds to the frame |
 | `AddSamplesRenderer` | `effects/layers/add_samples_renderer.py` | Composites layers by adding each one's frame to the renderer's value list, then mapping it through a palette |
 | `ProgressRenderer` | `effects/layers/progress_renderer.py` | Progress fill in one raw RGB color, no palette; `progress` and `color` are live |
-| `Palette` / `PaletteLUT256` | `effects/palette.py` | Maps float [0,1] → packed RGB; LUT variant is pre-computed; its `paint` maps a whole frame of values in one call, and `add_paint` adds their colors |
+| `Palette` / `PaletteLUT256` | `effects/palette.py` | Maps float [0,1] → packed RGB; `paint` maps a whole frame of values in one call, and `add_paint` adds their colors; the LUT variant is pre-computed |
 | `Shape` | `effects/shape.py` | Factory for `EffectShapeFunc` callables (gradient, sine, checkers, …) |
 | `EffectControls` | `engine/state.py` | Rule-facing effect seam |
 | `EffectAdmin` | `engine/effects/admin.py` | Scene-transition seam, reserved for `SceneManager` |

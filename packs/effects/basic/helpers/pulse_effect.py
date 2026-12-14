@@ -9,7 +9,7 @@ if TYPE_CHECKING:
     from typing import Final
 
     from effects.layers.pulse_layer import PulseLayer
-    from effects.palette import PaletteLUT256
+    from effects.palette import Palette
 
 
 class PulseEffect(LayerRenderer):
@@ -23,7 +23,7 @@ class PulseEffect(LayerRenderer):
     def __init__(
         self,
         layer: PulseLayer,
-        palette: PaletteLUT256,
+        palette: Palette,
         config: EffectConfig,
     ) -> None:
         super().__init__(layer, palette)
