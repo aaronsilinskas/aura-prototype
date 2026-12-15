@@ -1,7 +1,7 @@
 """Tag scene "reload" effect — self-animating hold-to-reload fill on ``GLOBAL.BUFF``.
 
 Issued with ``set_effect`` once at the start of a reload: the fill animates on
-its own clock, so no per-tick re-issue restarts the looping reload sound.
+its own clock, and the looping reload sound plays on unbroken.
 """
 
 from __future__ import annotations
@@ -21,12 +21,11 @@ _RELOAD_AUDIO = EffectAudio(
 )
 
 _COLOR: Final = 0xFF0000
-_DEFAULT_DURATION: Final = 3.0
 
 
 class _Builder(EffectBuilder):
     def __call__(self, name: str, config: EffectConfig) -> Effect:
-        duration = config.get_option("duration", _DEFAULT_DURATION)
+        duration = config.get_option("duration")
         layer = ProgressLayer(0.0)
         pixels = ProgressFillEffect(layer, color=_COLOR, duration=duration)
         return Effect(name=name, pixels=pixels, audio=_RELOAD_AUDIO)

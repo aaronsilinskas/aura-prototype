@@ -187,80 +187,38 @@ def test_effect_receipt_loudness_is_writable() -> None:
     assert receipt.loudness == 0.25
 
 
-def test_effect_receipt_constructor_accepts_only_effect_id() -> None:
+def test_effect_receipt_keeps_its_effect_id() -> None:
     receipt = EffectReceipt(42)
 
     assert receipt.id == 42
 
 
-def test_effect_receipt_brightness_rejects_value_above_one() -> None:
+@pytest.mark.parametrize("field", ["brightness", "loudness"])
+@pytest.mark.parametrize(
+    ("value", "kept"),
+    [(1.5, 1.0), (1.0000001, 1.0), (-0.1, 0.0), (0.0, 0.0), (0.4, 0.4), (1.0, 1.0)],
+)
+def test_effect_receipt_clamps_brightness_and_loudness_to_the_unit_range(
+    field: str, value: float, kept: float
+) -> None:
     receipt = EffectReceipt(1)
 
-    with pytest.raises(ValueError, match=r"brightness must be in \[0\.0, 1\.0\], got 1\.5"):
-        receipt.brightness = 1.5
+    setattr(receipt, field, value)
+
+    assert getattr(receipt, field) == kept
 
 
-def test_effect_receipt_brightness_rejects_value_below_zero() -> None:
+@pytest.mark.parametrize("field", ["brightness", "loudness"])
+def test_effect_receipt_rejects_nan_brightness_and_loudness(field: str) -> None:
     receipt = EffectReceipt(1)
 
-    with pytest.raises(ValueError, match=r"brightness must be in \[0\.0, 1\.0\], got -0\.1"):
-        receipt.brightness = -0.1
+    with pytest.raises(ValueError, match=rf"{field} must be a number in \[0\.0, 1\.0\], got nan"):
+        setattr(receipt, field, float("nan"))
 
 
-def test_effect_receipt_brightness_accepts_lower_endpoint() -> None:
-    receipt = EffectReceipt(1)
-    receipt.brightness = 0.0
-
-    assert receipt.brightness == 0.0
-
-
-def test_effect_receipt_brightness_accepts_upper_endpoint() -> None:
-    receipt = EffectReceipt(1)
-    receipt.brightness = 1.0
-
-    assert receipt.brightness == 1.0
-
-
-def test_effect_receipt_brightness_rejects_nan() -> None:
-    receipt = EffectReceipt(1)
-
-    with pytest.raises(ValueError, match=r"brightness must be in \[0\.0, 1\.0\], got nan"):
-        receipt.brightness = float("nan")
-
-
-def test_effect_receipt_loudness_rejects_value_above_one() -> None:
-    receipt = EffectReceipt(1)
-
-    with pytest.raises(ValueError, match=r"loudness must be in \[0\.0, 1\.0\], got 1\.5"):
-        receipt.loudness = 1.5
-
-
-def test_effect_receipt_loudness_rejects_value_below_zero() -> None:
-    receipt = EffectReceipt(1)
-
-    with pytest.raises(ValueError, match=r"loudness must be in \[0\.0, 1\.0\], got -0\.1"):
-        receipt.loudness = -0.1
-
-
-def test_effect_receipt_loudness_accepts_lower_endpoint() -> None:
-    receipt = EffectReceipt(1)
-    receipt.loudness = 0.0
-
-    assert receipt.loudness == 0.0
-
-
-def test_effect_receipt_loudness_accepts_upper_endpoint() -> None:
-    receipt = EffectReceipt(1)
-    receipt.loudness = 1.0
-
-    assert receipt.loudness == 1.0
-
-
-def test_effect_receipt_loudness_rejects_nan() -> None:
-    receipt = EffectReceipt(1)
-
-    with pytest.raises(ValueError, match=r"loudness must be in \[0\.0, 1\.0\], got nan"):
-        receipt.loudness = float("nan")
+def test_set_option_on_a_receipt_no_engine_built_raises() -> None:
+    with pytest.raises(RuntimeError, match="no engine built this receipt"):
+        EffectReceipt(1).set_option("progress", 0.5)
 
 
 class _Marker:

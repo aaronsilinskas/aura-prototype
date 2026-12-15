@@ -1,7 +1,8 @@
 """Tag scene "hit" effect — shared, unmistakable hit moment on ``Scope.Global.MAIN``.
 
-The clip's ``stops_effect=True`` ends the effect, returning the scope to dark,
-the moment the clip finishes.
+A black-to-white pulse, built on ``basic.pulse``, that exposes none of its
+options. The clip's ``stops_effect=True`` ends the effect, returning the scope to dark, the
+moment the clip finishes.
 """
 
 from effects.effect import (
@@ -12,10 +13,9 @@ from effects.effect import (
     HapticPattern,
 )
 from engine.effects.builder import ComposedEffectBuilder
-from packs.effects.basic.pulse import PulseBuilder
 
 BUILD = ComposedEffectBuilder(
-    PulseBuilder(),
+    "basic.pulse",
     audio=EffectAudio(
         clips={
             EffectVerb.START: AudioPlaybackConfig(

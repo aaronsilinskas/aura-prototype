@@ -65,7 +65,7 @@ The typed `ValueError` family raised while building a `PackCatalog` when the fil
 _Avoid_: confusing with **Registry lookup errors** (a name not registered, after a good scan); classifying by message text; raising one because the device lacks a scene's **Required capabilities** (the scan never looks at hardware)
 
 ### DynamicValue
-A value that may be constant or computed fresh each sample.
+A value that may be constant or computed fresh each time it is resolved.
 
 ### EffectShapeFunc
 A function mapping a normalized position in `[0, 1]` to an output value.

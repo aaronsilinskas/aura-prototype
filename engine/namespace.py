@@ -16,7 +16,8 @@ __all__ = [
     "UndeclaredPackError",
 ]
 
-from engine.effects.builder import EffectBuilder
+from engine.effect_options import check_wrapped_options
+from engine.effects.builder import ComposedEffectBuilder, EffectBuilder
 from engine.packs import PackRegistry, RegistryError, UnknownItemError, UnknownPackError
 
 TYPE_CHECKING = False
@@ -24,6 +25,7 @@ TYPE_CHECKING = False
 if TYPE_CHECKING:
     from engine.effects.admin import SceneView
     from engine.scene import SceneLocalRegistry
+    from engine.settings import OptionDeclaration
 
 _SCENE_PREFIX = "scene"
 
@@ -60,7 +62,8 @@ class UndeclaredPackError(RegistryError):
 class ActiveSceneNamespace:
     """Resolves names against the Scene view last installed.
 
-    Nothing is cached between lookups beyond what the registries cache themselves.
+    Nothing is cached between lookups beyond what the registries cache
+    themselves, and the base a wrapper effect resolves to the first time.
     """
 
     __slots__ = (
@@ -93,6 +96,10 @@ class ActiveSceneNamespace:
         ``pack_name`` is ``"scene"``); ``<pack>.<effect>`` against a shared
         pack the installed scene declared.
 
+        The first time it resolves a wrapper effect (a ``ComposedEffectBuilder``
+        with a base), it resolves the base by name the same way and checks the
+        options the wrapper fixes against the base's declaration, once.
+
         Raises, in check order:
             MissingPrefixError: *name* has no prefix (even before any install).
             NoActiveSceneError: no scene has been installed.
@@ -101,6 +108,8 @@ class ActiveSceneNamespace:
             UnknownItemError: the scene's locals or the pack have no such effect.
             ItemTypeError, MissingItemAttributeError: the item's ``BUILD`` is
                 bad or missing; propagated unchanged from the registry.
+            WrapperOptionError: a wrapper's fixed options fail its base's
+                declaration, or it declares one of the base's options.
         """
         pack_name, item_name, declared_packs = self._split(name, EFFECT)
         if pack_name == _SCENE_PREFIX:
@@ -119,7 +128,37 @@ class ActiveSceneNamespace:
                 raise UnknownItemError(
                     item_name, exc.available, pack_name=pack_name, name=name, kind=EFFECT
                 ) from exc
+        if isinstance(builder, ComposedEffectBuilder) and not builder.is_resolved():
+            self._resolve_wrapper(builder, pack_name, item_name)
         return builder, pack_name, item_name
+
+    def _resolve_wrapper(
+        self, wrapper: ComposedEffectBuilder, pack_name: str, item_name: str
+    ) -> None:
+        base_name = wrapper.base
+        assert base_name is not None  # is_resolved() is True without a base
+        base, base_pack, base_item = self.resolve_effect(base_name)
+        options = check_wrapped_options(
+            pack_name + "." + item_name,
+            self.option_declarations(pack_name, item_name),
+            base_pack + "." + base_item,
+            self.option_declarations(base_pack, base_item),
+            wrapper.fixed_options,
+        )
+        wrapper.resolve(base, options)
+
+    def option_declarations(self, pack_name: str, effect_name: str) -> dict[str, OptionDeclaration]:
+        """Return the **Effect option** declarations of an effect ``resolve_effect`` returned.
+
+        A Scene-local effect's (*pack_name* ``scene``) come from the installed
+        scene's ``scene.json``, an Effect pack item's from its ``effects.json``.
+        """
+        if pack_name == _SCENE_PREFIX:
+            local_effects = self._local_effects
+            if local_effects is None:
+                return {}
+            return local_effects.option_declarations(effect_name)
+        return self._effect_registry.option_declarations(pack_name, effect_name)
 
     def resolve_clip(self, name: str) -> str:
         """Return the WAV path for the qualified clip *name*.

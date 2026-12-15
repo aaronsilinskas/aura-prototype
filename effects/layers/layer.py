@@ -1,5 +1,10 @@
 class Layer:
-    """Base interface for effect layers."""
+    """Base interface for effect layers (ADR-0019).
+
+    A layer renders a whole frame in one call: ``fill`` overwrites the first
+    ``count`` values of its Renderer's list, ``add_to`` adds to them. A layer
+    overrides the one its Renderer calls.
+    """
 
     __slots__ = []
 
@@ -7,11 +12,23 @@ class Layer:
         """Advance internal simulation state by ``elapsed`` seconds."""
         raise NotImplementedError
 
-    def sample(self, position: float, pixel_count: int) -> float:
-        """Return the intensity at normalised position ``[0.0, 1.0)`` in ``[0.0, 1.0]``.
+    def fill(self, values: list[float], count: int) -> None:
+        """Write the frame's ``count`` intensities, in ``[0.0, 1.0]``, to ``values[:count]``."""
+        raise NotImplementedError
 
-        ``pixel_count`` is the number of pixels in the output.  Layers
-        that need per-pixel falloff (e.g. ``SparkleLayer``) use it; others
-        accept the argument and ignore it.
+    def add_to(self, values: list[float], count: int) -> None:
+        """Add the frame's ``count`` intensities to ``values[:count]``."""
+        raise NotImplementedError
+
+
+class ScrollableLayer(Layer):
+    """A Layer that can also fill a frame with its positions shifted, for ``ScrollLayer``."""
+
+    __slots__ = []
+
+    def fill_scrolled(self, values: list[float], count: int, offset: float) -> None:
+        """Fill as ``fill`` does, giving pixel ``i`` the value at ``(i / count + offset) % 1.0``.
+
+        A ``ScrollLayer`` calls it once a frame with its ``Scroll``'s ``offset``.
         """
         raise NotImplementedError

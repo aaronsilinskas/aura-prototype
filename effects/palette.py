@@ -10,6 +10,20 @@ class Palette:
         """Return a packed RGB color for a normalized ``value`` in ``[0.0, 1.0]``."""
         raise NotImplementedError("Palette implementations must implement lookup()")
 
+    def paint(self, values: list[float], count: int, pixels: list[int]) -> None:
+        """Write the color ``lookup`` gives each of ``values[:count]`` to ``pixels[:count]``.
+
+        One call maps a whole frame, so a Renderer pays no call per pixel.
+        """
+        raise NotImplementedError("Palette implementations must implement paint()")
+
+    def add_paint(self, values: list[float], count: int, pixels: list[int]) -> None:
+        """Add the color ``lookup`` gives each of ``values[:count]`` to ``pixels[:count]``.
+
+        Each channel adds on its own and caps at ``255``.
+        """
+        raise NotImplementedError("Palette implementations must implement add_paint()")
+
 
 class PaletteLUT256(Palette):
     """A 256-entry lookup table palette built from a compact palette definition.
@@ -85,3 +99,40 @@ class PaletteLUT256(Palette):
 
         index = int(value * 255.0)
         return self.colors[index]
+
+    def paint(self, values: list[float], count: int, pixels: list[int]) -> None:
+        colors = self.colors
+        low = colors[0]
+        high = colors[255]
+        for i in range(count):
+            v = values[i]
+            if v <= 0.0:
+                pixels[i] = low
+            elif v >= 1.0:
+                pixels[i] = high
+            else:
+                pixels[i] = colors[int(v * 255.0)]
+
+    def add_paint(self, values: list[float], count: int, pixels: list[int]) -> None:
+        colors = self.colors
+        low = colors[0]
+        high = colors[255]
+        for i in range(count):
+            v = values[i]
+            if v <= 0.0:
+                c2 = low
+            elif v >= 1.0:
+                c2 = high
+            else:
+                c2 = colors[int(v * 255.0)]
+            c1 = pixels[i]
+            r = ((c1 >> 16) & 255) + ((c2 >> 16) & 255)
+            g = ((c1 >> 8) & 255) + ((c2 >> 8) & 255)
+            b = (c1 & 255) + (c2 & 255)
+            if r > 255:
+                r = 255
+            if g > 255:
+                g = 255
+            if b > 255:
+                b = 255
+            pixels[i] = (r << 16) | (g << 8) | b

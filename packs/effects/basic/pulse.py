@@ -13,12 +13,12 @@ class PulseBuilder(EffectBuilder):
     """
 
     def __call__(self, name: str, config: EffectConfig) -> Effect:
-        start_color = config.get_option("start_color", 0x000000)
-        end_color = config.get_option("end_color", 0xFFFFFF)
-        brighten_duration = config.get_option("brighten_duration", 0.5)
-        on_duration = config.get_option("on_duration", 0.5)
-        darken_duration = config.get_option("darken_duration", 0.5)
-        off_duration = config.get_option("off_duration", 0.5)
+        start_color = config.get_option("start_color")
+        end_color = config.get_option("end_color")
+        brighten_duration = config.get_option("brighten_duration")
+        on_duration = config.get_option("on_duration")
+        darken_duration = config.get_option("darken_duration")
+        off_duration = config.get_option("off_duration")
 
         sr = (start_color >> 16) & 0xFF
         sg = (start_color >> 8) & 0xFF

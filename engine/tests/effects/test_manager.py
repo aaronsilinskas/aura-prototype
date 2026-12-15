@@ -1,3 +1,5 @@
+import json
+from pathlib import Path
 from unittest.mock import ANY
 
 import pytest
@@ -970,16 +972,21 @@ def _pattern_item(verbs: list[EffectVerb], pixels: bool = True) -> str:
 
 
 def _make_clip_manager(
-    pack_tree, items: dict[str, str], outputs
+    pack_tree, items: dict[str, str], outputs, effects: dict[str, object] | None = None
 ) -> tuple[EffectManager, PackCatalog]:
     """Manager over pack ``sfx`` (sounds ``boom``, ``chime``) holding *items*.
 
-    The installed scene declares ``sfx`` and has local sound ``cheer``.
-    Returns the manager and the scanned catalog.
+    *effects* is the pack manifest's ``effects`` section. The installed scene
+    declares ``sfx`` and has local sound ``cheer``. Returns the manager and
+    the scanned catalog.
     """
     root = pack_tree.root("tp_sfx")
     pack_tree.effect_pack(
-        root, "sfx", items={"plain": _stub_item(), **items}, sounds=["boom", "chime"]
+        root,
+        "sfx",
+        items={"plain": _stub_item(), **items},
+        sounds=["boom", "chime"],
+        effects=effects,
     )
     pack_tree.scene(root, "arena", sounds=["cheer"])
     catalog = pack_tree.scan_roots(root)
@@ -1117,27 +1124,52 @@ def test_clip_keyed_on_a_hand_made_twin_of_a_declared_verb_raises(pack_tree) -> 
         manager.set_effect(Scope.PERSONAL, "sfx.bang", {})
 
 
-# A scene-local effect that reuses basic.pulse's pixels and keys a clip on
-# PulseEffect.PEAK without declaring any verb itself.
+# Pack ``sfx``'s ``pulse`` is basic.pulse, declared as basic declares it, for wrappers to wrap.
+_PULSE_ITEM = "from packs.effects.basic.pulse import BUILD\n"
+
+
+def _basic_pulse_declaration() -> dict[str, object]:
+    manifest = Path(__file__).resolve().parents[3] / "packs/effects/basic/effects.json"
+    return json.loads(manifest.read_text())["effects"]["pulse"]
+
+
+def _make_pulse_clip_manager(
+    pack_tree, items: dict[str, str], outputs
+) -> tuple[EffectManager, PackCatalog]:
+    """``_make_clip_manager`` with ``sfx.pulse`` added beside *items*."""
+    return _make_clip_manager(
+        pack_tree,
+        {"pulse": _PULSE_ITEM, **items},
+        outputs,
+        effects={"pulse": _basic_pulse_declaration()},
+    )
+
+
+# An effect with its own builder that reuses basic.pulse's pixels, built from
+# a look it gives in full, and keys a clip on PulseEffect.PEAK without declaring
+# any verb itself.
 _PULSE_WRAPPER_ITEM = (
-    "from effects.effect import AudioPlaybackConfig, Effect, EffectAudio\n"
+    "from effects.effect import AudioPlaybackConfig, Effect, EffectAudio, EffectConfig\n"
     "from engine.effects.builder import EffectBuilder\n"
     "from packs.effects.basic.helpers.pulse_effect import PulseEffect\n"
     "from packs.effects.basic.pulse import BUILD as PULSE\n"
     "_AUDIO = EffectAudio({PulseEffect.PEAK: AudioPlaybackConfig('sfx.boom', loop=False)})\n"
+    "_LOOK = {'start_color': 0, 'end_color': 0xFFFFFF, 'brighten_duration': 0.5,\n"
+    "         'on_duration': 0.5, 'darken_duration': 0.5, 'off_duration': 0.5}\n"
     "class _Wrapper(EffectBuilder):\n"
     "    def __call__(self, name, config):\n"
-    "        return Effect(name, pixels=PULSE(name, config).pixels, audio=_AUDIO)\n"
+    "        look = EffectConfig(config.resolution, _LOOK, config.listeners)\n"
+    "        return Effect(name, pixels=PULSE(name, look).pixels, audio=_AUDIO)\n"
     "BUILD = _Wrapper()\n"
 )
 
-# basic.pulse brightens for 0.5 s by default, so one 0.6 s tick crosses its peak.
+# Both pulses brighten for 0.5 s (basic.pulse's default), so one 0.6 s tick crosses the peak.
 _PAST_PULSE_PEAK = 0.6
 
 
 def test_wrapper_may_key_clips_on_the_verbs_its_reused_pack_pixels_declare(pack_tree) -> None:
     output = SpyEffectOutput(min_resolution=10, scopes=[Scope.PERSONAL])
-    manager, catalog = _make_clip_manager(pack_tree, {"warn": _PULSE_WRAPPER_ITEM}, [output])
+    manager, catalog = _make_pulse_clip_manager(pack_tree, {"warn": _PULSE_WRAPPER_ITEM}, [output])
     manager.set_effect(Scope.PERSONAL, "sfx.warn", {})
     timer = _make_timer()
     timer.elapsed = _PAST_PULSE_PEAK
@@ -1150,22 +1182,21 @@ def test_wrapper_may_key_clips_on_the_verbs_its_reused_pack_pixels_declare(pack_
     assert peak.clip.path == catalog.pack_sounds["sfx.boom"]
 
 
-# A scene-local effect composing basic.pulse's pixels, with *options_source* fixed,
-# and a clip keyed on *verb*.
+# An effect composing sfx.pulse's pixels, with *options_source* fixed, and a
+# clip keyed on *verb*.
 def _composed_pulse_item(verb_source: str, options_source: str = "None") -> str:
     return (
         "from effects.effect import AudioPlaybackConfig, EffectAudio, EffectVerb\n"
         "from engine.effects.builder import ComposedEffectBuilder\n"
         "from packs.effects.basic.helpers.pulse_effect import PulseEffect\n"
-        "from packs.effects.basic.pulse import BUILD as PULSE\n"
         f"_AUDIO = EffectAudio({{{verb_source}: AudioPlaybackConfig('sfx.boom', loop=False)}})\n"
-        f"BUILD = ComposedEffectBuilder(PULSE, options={options_source}, audio=_AUDIO)\n"
+        f"BUILD = ComposedEffectBuilder('sfx.pulse', options={options_source}, audio=_AUDIO)\n"
     )
 
 
 def test_composed_effect_may_key_clips_on_the_verbs_its_base_pixels_declare(pack_tree) -> None:
     output = SpyEffectOutput(min_resolution=10, scopes=[Scope.PERSONAL])
-    manager, catalog = _make_clip_manager(
+    manager, catalog = _make_pulse_clip_manager(
         pack_tree, {"warn": _composed_pulse_item("PulseEffect.PEAK")}, [output]
     )
     manager.set_effect(Scope.PERSONAL, "sfx.warn", {})
@@ -1185,10 +1216,10 @@ def test_composed_effect_with_fixed_options_plays_the_clip_keyed_on_its_base_pea
 ) -> None:
     output = SpyEffectOutput(min_resolution=10, scopes=[Scope.PERSONAL])
     item = _composed_pulse_item("PulseEffect.PEAK", "{'brighten_duration': 0.2}")
-    manager, catalog = _make_clip_manager(pack_tree, {"warn": item}, [output])
+    manager, catalog = _make_pulse_clip_manager(pack_tree, {"warn": item}, [output])
     manager.set_effect(Scope.PERSONAL, "sfx.warn", {})
     timer = _make_timer()
-    timer.elapsed = 0.3  # past the fixed 0.2 s brighten, before the default 0.5 s one
+    timer.elapsed = 0.3  # past the fixed 0.2 s brighten, before the usual 0.5 s one
 
     manager.update(timer)
 
@@ -1199,7 +1230,7 @@ def test_composed_effect_with_fixed_options_plays_the_clip_keyed_on_its_base_pea
 
 
 def test_composed_effect_clip_keyed_on_a_verb_its_base_never_emits_raises(pack_tree) -> None:
-    manager, _ = _make_clip_manager(
+    manager, _ = _make_pulse_clip_manager(
         pack_tree, {"warn": _composed_pulse_item("EffectVerb('misfired')")}, []
     )
 
@@ -1682,18 +1713,19 @@ def test_add_effect_transfers_brightness_from_options(pack_tree) -> None:
     assert receipt.brightness == 0.75
 
 
-def test_set_effect_rejects_out_of_range_brightness_option(pack_tree) -> None:
+@pytest.mark.parametrize(
+    ("options", "brightness", "loudness"),
+    [({"brightness": 1.5}, 1.0, 1.0), ({"loudness": -0.1}, 1.0, 0.0)],
+    ids=["brightness above one", "loudness below zero"],
+)
+def test_set_effect_clamps_out_of_range_brightness_and_loudness_options(
+    pack_tree, options: dict[str, object], brightness: float, loudness: float
+) -> None:
     manager = _make_manager(registry=_make_stub_registry(pack_tree), outputs=[])
 
-    with pytest.raises(ValueError, match=r"brightness must be in \[0\.0, 1\.0\], got 1\.5"):
-        manager.set_effect(Scope.PERSONAL, "stub.fire", {"brightness": 1.5})
+    receipt = manager.set_effect(Scope.PERSONAL, "stub.fire", options)
 
-
-def test_set_effect_rejects_out_of_range_loudness_option(pack_tree) -> None:
-    manager = _make_manager(registry=_make_stub_registry(pack_tree), outputs=[])
-
-    with pytest.raises(ValueError, match=r"loudness must be in \[0\.0, 1\.0\], got -0\.1"):
-        manager.set_effect(Scope.PERSONAL, "stub.fire", {"loudness": -0.1})
+    assert (receipt.brightness, receipt.loudness) == (brightness, loudness)
 
 
 def test_set_merge_strategy_takes_effect_starting_next_tick(pack_tree) -> None:

@@ -25,8 +25,8 @@ class NeoPixelEffectOutput(EffectOutput):
     verbatim.
 
     Args:
-        strip: Strip object supporting ``strip[i] = color`` (packed RGB int)
-            and ``strip.show()``.
+        strip: Strip object supporting slice assignment of packed RGB ints
+            (``strip[start:stop] = colors``) and ``strip.show()``.
         scope_pixels: Mapping of scope key to a ``range`` of pixel indices
             within the strip.
 
@@ -34,7 +34,7 @@ class NeoPixelEffectOutput(EffectOutput):
         ValueError: *scope_pixels* is empty.
     """
 
-    __slots__ = ("_scope_pixels", "_strip")
+    __slots__ = ("_scope_pixels", "_slices", "_strip", "_zeros")
 
     def __init__(
         self,
@@ -48,23 +48,25 @@ class NeoPixelEffectOutput(EffectOutput):
         self._scope_pixels: dict[str, range] = scope_pixels
         self.scopes: list[ScopeValue] = [ScopeValue(key) for key in scope_pixels]
         self.min_resolution: int = max(len(r) for r in scope_pixels.values())
+        self._slices = {key: slice(r.start, r.stop) for key, r in scope_pixels.items()}
+        self._zeros = {key: [0] * len(r) for key, r in scope_pixels.items()}
 
     def create_buffer(self, scope_key: str) -> PixelBuffer:
         return PixelBuffer(len(self._scope_pixels[scope_key]))
 
     def update_pixels(self, scope_key: str, buffer: PixelBuffer) -> None:
-        strip = self._strip
-        seg = self._scope_pixels[scope_key]
-        start = seg.start
-        for j in range(len(seg)):
-            strip[start + j] = buffer[j]
+        # The buffer is one create_buffer made for this key, so its list fills
+        # the segment exactly: one slice write, no call per pixel.
+        # Stub defect: circuitpython-stubs types a slice write's value as a 1-tuple
+        # or an invariant List, so it rejects list[int]; the firmware takes any
+        # sized iterable of colours. Upstream report drafted in
+        # https://github.com/aaronsilinskas/aura-prototype/issues/1558; swap in its
+        # adafruit/circuitpython URL once filed.
+        self._strip[self._slices[scope_key]] = buffer.raw  # type: ignore[assignment]
 
     def clear_pixels(self, scope_key: str) -> None:
-        strip = self._strip
-        seg = self._scope_pixels[scope_key]
-        start = seg.start
-        for j in range(len(seg)):
-            strip[start + j] = 0
+        # Stub defect, as in update_pixels (issues/1558).
+        self._strip[self._slices[scope_key]] = self._zeros[scope_key]  # type: ignore[assignment]
 
     def flush(self) -> None:
         self._strip.show()

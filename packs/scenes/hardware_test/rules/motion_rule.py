@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from packs.scenes.hardware_test.rules.helpers.axis_bars import show_axis_bars, start_axis_bars
+from packs.scenes.hardware_test.rules.helpers.axis_bars import axis_bars
 from packs.scenes.hardware_test.rules.helpers.hw_mode_rule import HwModeRule
 from packs.scenes.hardware_test.rules.helpers.phases import MODE_ACCELEROMETER
 
@@ -23,7 +23,7 @@ class HwTestMotionRule(HwModeRule):
         super().__init__(MODE_ACCELEROMETER)
 
     def on_enter(self, state: GameState) -> None:
-        start_axis_bars(state.effect_controls)
+        axis_bars(state).start(state.effect_controls)
 
     def on_input_event(self, event: InputEvents.Sensors, state: GameState) -> None:
         self._update_axes(event, state)
@@ -33,7 +33,7 @@ class HwTestMotionRule(HwModeRule):
             return
 
         acceleration = event.acceleration
-        show_axis_bars(state.effect_controls, acceleration, ACCEL_MAX)
+        axis_bars(state).show(acceleration, ACCEL_MAX)
 
         # ``state.total`` is monotonic, so the last-logged timestamp needs no
         # teardown across mode changes.

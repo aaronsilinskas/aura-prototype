@@ -7,15 +7,8 @@ strips to avoid hardware imports.
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, call
-
 from effects.effect import PixelBuffer
-
-
-def _make_strip(count: int) -> MagicMock:
-    strip = MagicMock()
-    strip.__len__ = MagicMock(return_value=count)
-    return strip
+from hardware.circuitpython.tests.conftest import fake_strip
 
 
 def _make_segmented_output(
@@ -25,7 +18,7 @@ def _make_segmented_output(
     """Build a NeoPixelEffectOutput with a mock strip and given scope_pixels."""
     from hardware.circuitpython.neopixel_output import NeoPixelEffectOutput
 
-    strip = _make_strip(count)
+    strip = fake_strip(count, fill=0x777777)
     output = NeoPixelEffectOutput(strip, scope_pixels)
     return output, strip
 
@@ -80,7 +73,7 @@ def test_update_pixels_writes_each_pixel_at_its_segment_offset_in_the_strip() ->
 
     output.update_pixels("personal", buf)
 
-    strip.__setitem__.assert_has_calls([call(0, 0xFF0000), call(1, 0x00FF00), call(2, 0x0000FF)])
+    assert strip == [0xFF0000, 0x00FF00, 0x0000FF, 0x777777, 0x777777, 0x777777]
 
 
 def test_update_pixels_for_a_mid_strip_segment_starts_at_its_first_strip_index() -> None:
@@ -92,8 +85,7 @@ def test_update_pixels_for_a_mid_strip_segment_starts_at_its_first_strip_index()
 
     output.update_pixels("ambient", buf)
 
-    first_call = strip.__setitem__.call_args_list[0]
-    assert first_call == call(10, 0xAABBCC)
+    assert strip[9:11] == [0x777777, 0xAABBCC]
 
 
 def test_update_pixels_leaves_other_segments_indices_untouched() -> None:
@@ -103,8 +95,7 @@ def test_update_pixels_leaves_other_segments_indices_untouched() -> None:
     buf = PixelBuffer(5)
     output.update_pixels("personal", buf)
 
-    written_indices = {c.args[0] for c in strip.__setitem__.call_args_list}
-    assert all(i < 5 for i in written_indices)
+    assert strip[5:] == [0x777777] * 5
 
 
 def test_clear_pixels_zeros_the_named_segment() -> None:
@@ -113,9 +104,7 @@ def test_clear_pixels_zeros_the_named_segment() -> None:
 
     output.clear_pixels("personal")
 
-    strip.__setitem__.assert_has_calls([call(0, 0), call(1, 0), call(2, 0)])
-    written_indices = {c.args[0] for c in strip.__setitem__.call_args_list}
-    assert written_indices == {0, 1, 2}
+    assert strip == [0, 0, 0, 0x777777, 0x777777, 0x777777]
 
 
 def test_clear_pixels_for_a_mid_strip_segment_clears_only_its_range() -> None:
@@ -124,8 +113,7 @@ def test_clear_pixels_for_a_mid_strip_segment_clears_only_its_range() -> None:
 
     output.clear_pixels("ambient")
 
-    written_indices = {c.args[0] for c in strip.__setitem__.call_args_list}
-    assert written_indices == {5, 6, 7, 8, 9}
+    assert strip == [0x777777] * 5 + [0] * 5
 
 
 def test_flush_calls_show_on_the_strip() -> None:
@@ -134,4 +122,4 @@ def test_flush_calls_show_on_the_strip() -> None:
 
     output.flush()
 
-    strip.show.assert_called_once()
+    assert strip.shows == 1

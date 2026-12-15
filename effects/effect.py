@@ -4,9 +4,7 @@ TYPE_CHECKING = False
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator
-    from typing import Final, TypeAlias, TypeVar
-
-    T = TypeVar("T")
+    from typing import Any, Final, TypeAlias
 
 
 class EffectVerb:
@@ -70,6 +68,14 @@ class EffectPixels:
 
     def render(self, output: PixelBuffer) -> None:
         """Write a packed RGB color for each pixel in ``output``."""
+        raise NotImplementedError
+
+    def set_option(self, name: str, value: object) -> None:
+        """Set live **Effect option** *name* to *value*, already checked and clamped by the engine.
+
+        Override in the pixels of an effect that declares live options; the
+        engine calls it only with a name declared live.
+        """
         raise NotImplementedError
 
 
@@ -195,25 +201,21 @@ class EffectConfig:
         self._options = options if options is not None else {}
         self.listeners = listeners if listeners is not None else []
 
-    def get_option(self, key: str, default: T) -> T:
-        """Return the option stored at ``key``, or ``default`` if absent.
+    def get_option(self, key: str) -> Any:
+        """Return the **Effect option** stored at ``key``.
 
-        The returned value is not coerced; it is assumed to match the type
-        of ``default`` based on the caller's contract with the option.
+        The engine checks the options against the effect's declaration before
+        it builds the effect, so the value has the declared type and every
+        option with a default is present.
+
+        Raises:
+            KeyError: no option ``key`` was given or filled from its default.
         """
-        if key in self._options:
-            return self._options[key]  # type: ignore[return-value]  # typed like default by contract
-        return default
+        return self._options[key]
 
-    def with_options(self, options: dict[str, object]) -> EffectConfig:
-        """Return a copy whose *options* replace this config's for those keys.
-
-        Every other option, the ``resolution`` and the ``listeners`` carry over
-        unchanged; this config is left as it was.
-        """
-        merged = dict(self._options)
-        merged.update(options)
-        return EffectConfig(self.resolution, merged, self.listeners)
+    def copy_options(self) -> dict[str, object]:
+        """Return a copy of every option, for a wrapper effect to pass on to its base."""
+        return dict(self._options)
 
     def notify_listeners(self, verb: EffectVerb) -> None:
         """Announce ``verb`` to every registered listener, in registration order."""
@@ -229,28 +231,32 @@ class PixelBuffer:
     by ``__len__`` within ``[0, capacity]`` — it does not touch the backing
     list. Indexing still addresses the full backing list regardless of the
     current logical length.
+
+    ``raw`` is that backing list, an internal seam for engine code only
+    (ADR-0019): the merge and the pixel outputs read and write it to skip a
+    method call per pixel. Pack code uses the item methods.
     """
 
     def __init__(self, count: int) -> None:
-        self._pixels = [0] * count
+        self.raw: list[int] = [0] * count
         self._count = count
 
     def __setitem__(self, position: int, color: int) -> None:
-        self._pixels[position] = color
+        self.raw[position] = color
 
     def __len__(self) -> int:
         return self._count
 
     def __getitem__(self, index: int) -> int:
-        return self._pixels[index]
+        return self.raw[index]
 
     def __iter__(self) -> Iterator[int]:
-        return iter(self._pixels)
+        return iter(self.raw)
 
     @property
     def capacity(self) -> int:
         """Return the buffer's allocated size, independent of logical length."""
-        return len(self._pixels)
+        return len(self.raw)
 
     def resize(self, new_count: int) -> None:
         """Set the logical length reported by ``__len__`` to ``new_count``.

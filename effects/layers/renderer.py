@@ -4,21 +4,27 @@ from effects.palette import Palette
 
 
 class LayerRenderer(EffectPixels):
-    """Maps a single ``Layer``'s sample values to colors via a ``Palette``."""
+    """Maps the frame a single ``Layer`` fills to colors through a palette.
 
-    __slots__ = ["_layer", "_palette"]
+    The value list is the renderer's own. It is sized to a buffer's capacity
+    when a frame needs more values than it holds, and reused every frame, so a
+    frame allocates nothing, even when it renders scope keys at different counts.
+    """
+
+    __slots__ = ["_layer", "_palette", "_values"]
 
     def __init__(self, layer: Layer, palette: Palette) -> None:
         self._layer = layer
         self._palette = palette
+        self._values: list[float] = []
 
     def update(self, elapsed: float) -> None:
         self._layer.update(elapsed)
 
     def render(self, output: PixelBuffer) -> None:
         count = len(output)
-        inv_count = 1.0 / count
-        layer = self._layer
-        palette = self._palette
-        for i in range(count):
-            output[i] = palette.lookup(layer.sample(i * inv_count, count))
+        values = self._values
+        if len(values) < count:
+            values = self._values = [0.0] * output.capacity
+        self._layer.fill(values, count)
+        self._palette.paint(values, count, output.raw)

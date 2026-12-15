@@ -8,8 +8,8 @@ one, and how long the effect lives — so a developer does not have to piece it
 together by reading every rule.
 
 - ``PERSONAL`` — ``basic.progress`` (hitpoints). Set up and torn down by
-  ``TagPlayingRule``; re-issued by ``TagHitRule`` on each hit. Lives for the
-  Playing phase, updated transiently on each hit. ``scene.go`` is also
+  ``TagPlayingRule``; ``TagHitRule`` sets its live ``progress`` on each hit.
+  Lives for the Playing phase. ``scene.go`` is also
   layered here via ``add_effect`` on Playing entry — a one-shot GO cue
   (sound + strong buzz) alongside the freshly-issued HP bar.
 - ``DIRECTIONAL`` — ``scene.fire_shot``. Owned by ``TagShootingRule``.
@@ -22,11 +22,11 @@ together by reading every rule.
   ammo" slot: ``basic.progress`` (amber ammo bar), ``scene.ammo_empty`` (red
   pulse), ``scene.reload``, and ``scene.reload_complete`` all swap each other
   out via ``set_effect``. Set up by ``TagPlayingRule`` on Playing entry;
-  ``TagShootingRule`` updates it on fire and drives
+  ``TagShootingRule`` sets the ammo bar's live ``progress`` on fire, through
+  the receipt ``TagState`` keeps while the bar shows, and drives
   ``scene.reload``/``scene.reload_complete`` while reloading. Torn down as a
-  whole by ``TagPlayingRule`` via ``stop_effect(Scope.Global.BUFF)`` on exit —
-  no receipt is stored, since any of the above effects (or none) may occupy
-  the slot at the time.
+  whole by ``TagPlayingRule`` via ``stop_effect(Scope.Global.BUFF)`` on exit,
+  since any of the above effects (or none) may occupy the slot at the time.
 - ``ALL`` — ``scene.ready``, owned by ``TagReadyRule``. Lives for the Ready
   phase. ``scene.ready_shots`` is layered alongside it via ``add_effect`` on
   Ready entry — a one-shot, audio-only three-shot sting announcing a

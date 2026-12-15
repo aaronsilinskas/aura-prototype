@@ -1,9 +1,9 @@
 import random
 
-from effects.layers.layer import Layer
+from effects.layers.layer import ScrollableLayer
 
 
-class FlameLayer(Layer):
+class FlameLayer(ScrollableLayer):
     """Pure flame simulation — no rendering, no palette."""
 
     __slots__ = [
@@ -104,13 +104,28 @@ class FlameLayer(Layer):
         self._spark_buffer.add(index)
         self._spark_flags[index] = 1
 
-    def sample(self, position: float, pixel_count: int) -> float:
-        """Return interpolated heat at ``position`` in ``[0.0, 1.0]``."""
+    def fill(self, values: list[float], count: int) -> None:
+        """Write the heat at each of ``count`` pixels, interpolated between flame cells."""
         flame_count = self._flame_count
-        flame_offset = position * flame_count
-        left = int(flame_offset) % flame_count
-        right = (left + 1) % flame_count
         flame_buffer = self._flame_buffer
-        start = flame_buffer[left]
-        value = start + (flame_buffer[right] - start) * (flame_offset % 1.0)
-        return value if value <= 1.0 else 1.0
+        inv_count = 1.0 / count
+        for i in range(count):
+            flame_offset = (i * inv_count) * flame_count
+            left = int(flame_offset) % flame_count
+            right = (left + 1) % flame_count
+            start = flame_buffer[left]
+            value = start + (flame_buffer[right] - start) * (flame_offset % 1.0)
+            values[i] = value if value <= 1.0 else 1.0
+
+    def fill_scrolled(self, values: list[float], count: int, offset: float) -> None:
+        """Write the heat as ``fill`` does, with each pixel's position scrolled by ``offset``."""
+        flame_count = self._flame_count
+        flame_buffer = self._flame_buffer
+        inv_count = 1.0 / count
+        for i in range(count):
+            flame_offset = ((i * inv_count + offset) % 1.0) * flame_count
+            left = int(flame_offset) % flame_count
+            right = (left + 1) % flame_count
+            start = flame_buffer[left]
+            value = start + (flame_buffer[right] - start) * (flame_offset % 1.0)
+            values[i] = value if value <= 1.0 else 1.0

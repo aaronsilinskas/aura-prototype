@@ -4,14 +4,12 @@ from effects.layers.layer import Layer
 class ProgressLayer(Layer):
     """A color-agnostic linear progress bar expressed as per-pixel lit fractions.
 
-    Stateless: ``update`` is a no-op. ``sample(position, pixel_count)`` returns
-    the lit fraction of the pixel at ``position`` — ``1.0`` for fully-covered
-    pixels, ``0.0`` for uncovered ones, and a partial value for the single
-    boundary pixel (the anti-aliased edge of the bar).
-
-    The lit fraction of pixel ``i`` is ``clamp(progress * pixel_count - i,
-    0.0, 1.0)``, where ``i = round(position * pixel_count)``. The bar maps onto
-    the actual pixel count, independent of ``EffectConfig.resolution``.
+    Stateless: ``update`` is a no-op. ``fill`` writes each pixel's lit
+    fraction: ``1.0`` for fully-covered pixels, ``0.0`` for uncovered ones, and
+    a partial value for the single boundary pixel (the anti-aliased edge of the
+    bar). The lit fraction of pixel ``i`` is ``clamp(progress * count - i,
+    0.0, 1.0)``, so the bar maps onto the actual pixel count, independent of
+    ``EffectConfig.resolution``.
     """
 
     __slots__ = ["_progress"]
@@ -31,11 +29,13 @@ class ProgressLayer(Layer):
     def update(self, elapsed: float) -> None:
         """No-op — the progress bar is stateless."""
 
-    def sample(self, position: float, pixel_count: int) -> float:
-        i = round(position * pixel_count)
-        f = self._progress * pixel_count - i
-        if f <= 0.0:
-            return 0.0
-        if f >= 1.0:
-            return 1.0
-        return f
+    def fill(self, values: list[float], count: int) -> None:
+        lit = self._progress * count
+        for i in range(count):
+            f = lit - i
+            if f <= 0.0:
+                values[i] = 0.0
+            elif f >= 1.0:
+                values[i] = 1.0
+            else:
+                values[i] = f

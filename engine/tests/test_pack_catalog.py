@@ -12,6 +12,7 @@ import pytest
 
 from engine.pack_catalog import (
     DuplicateNameError,
+    EffectOptionDeclarationError,
     IncompatiblePackError,
     MalformedManifestError,
     MalformedSceneError,
@@ -19,6 +20,7 @@ from engine.pack_catalog import (
     MissingRootError,
     PackScanError,
     ReservedNameError,
+    ReservedOptionError,
     SceneDeclarationError,
     UnknownDeclaredPackError,
     scan_pack_roots,
@@ -394,6 +396,8 @@ def test_every_scan_error_is_a_pack_scan_error_and_a_value_error() -> None:
         MalformedVersionError,
         MalformedManifestError,
         MalformedSceneError,
+        EffectOptionDeclarationError,
+        ReservedOptionError,
     ):
         assert issubclass(error_type, PackScanError)
     assert issubclass(PackScanError, ValueError)

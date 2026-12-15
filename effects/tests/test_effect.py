@@ -22,48 +22,24 @@ def test_config_clamps_resolution_below_one_to_one() -> None:
 def test_get_option_returns_stored_value_for_present_key() -> None:
     config = EffectConfig(resolution=10, options={"color": "red"})
 
-    assert config.get_option("color", "blue") == "red"
+    assert config.get_option("color") == "red"
 
 
-def test_get_option_returns_default_for_absent_key() -> None:
+def test_get_option_raises_key_error_for_an_absent_key() -> None:
     config = EffectConfig(resolution=10, options={"color": "red"})
 
-    assert config.get_option("level", 3) == 3
+    with pytest.raises(KeyError):
+        config.get_option("level")
 
 
-def test_get_option_returns_default_when_no_options_were_provided() -> None:
-    config = EffectConfig(resolution=10)
-
-    assert config.get_option("color", "blue") == "blue"
-
-
-def test_with_options_replaces_the_given_keys_and_keeps_the_others() -> None:
+def test_copy_options_returns_every_option_in_a_copy_the_config_does_not_share() -> None:
     config = EffectConfig(resolution=10, options={"color": "red", "speed": 2})
 
-    copy = config.with_options({"color": "white"})
+    copy = config.copy_options()
+    copy["color"] = "white"
 
-    assert copy.get_option("color", "") == "white"
-    assert copy.get_option("speed", 0) == 2
-
-
-def test_with_options_keeps_the_resolution_and_listeners() -> None:
-    received: list[EffectVerb] = []
-    config = EffectConfig(resolution=7, listeners=[received.append])
-
-    copy = config.with_options({"color": "white"})
-    copy.notify_listeners(EffectVerb.START)
-
-    assert copy.resolution == 7
-    assert received == [EffectVerb.START]
-
-
-def test_with_options_leaves_the_original_config_unchanged() -> None:
-    config = EffectConfig(resolution=10, options={"color": "red"})
-
-    config.with_options({"color": "white", "speed": 2})
-
-    assert config.get_option("color", "") == "red"
-    assert config.get_option("speed", 0) == 0
+    assert copy == {"color": "white", "speed": 2}
+    assert config.get_option("color") == "red"
 
 
 def test_notify_listeners_is_silent_when_no_listeners_are_registered() -> None:
@@ -213,12 +189,12 @@ def test_capacity_is_unchanged_after_resize_calls() -> None:
 
 def test_resize_does_not_reallocate_the_backing_list() -> None:
     buf = PixelBuffer(5)
-    backing_list_id = id(buf._pixels)
+    backing_list_id = id(buf.raw)
 
     buf.resize(2)
     buf.resize(5)
 
-    assert id(buf._pixels) == backing_list_id
+    assert id(buf.raw) == backing_list_id
 
 
 def test_indexing_still_reaches_positions_beyond_shrunken_logical_length() -> None:

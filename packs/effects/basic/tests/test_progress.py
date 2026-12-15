@@ -7,10 +7,11 @@ these check only the builder's options.
 from __future__ import annotations
 
 from effects.effect import EffectConfig, PixelBuffer
+from packs.tests.effect_options_helper import declared_config
 
 
 def _config(options: dict | None = None) -> EffectConfig:
-    return EffectConfig(resolution=16, options=dict(options) if options else {})
+    return declared_config("basic.progress", options)
 
 
 def _build(options: dict | None = None):

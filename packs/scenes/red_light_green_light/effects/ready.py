@@ -27,19 +27,21 @@ _INV_CYCLE_TOTAL = 1.0 / _CYCLE_TOTAL
 
 
 class _ReadyPixels(EffectPixels):
-    __slots__ = ("_color", "_elapsed", "_layer")
+    __slots__ = ("_brightness", "_color", "_elapsed", "_layer")
 
     def __init__(self, layer: PulseLayer) -> None:
         self._layer = layer
         self._elapsed = 0.0
         self._color = 0
+        self._brightness = [0.0]
 
     def update(self, elapsed: float) -> None:
         self._layer.update(elapsed)
         self._elapsed += elapsed
         red_cycle = int(self._elapsed * _INV_CYCLE_TOTAL) % 2 == 0
         palette = _RED_PALETTE if red_cycle else _GREEN_PALETTE
-        self._color = palette.lookup(self._layer.sample(0.0, 0))
+        self._layer.fill(self._brightness, 1)
+        self._color = palette.lookup(self._brightness[0])
 
     def render(self, output: PixelBuffer) -> None:
         color = self._color

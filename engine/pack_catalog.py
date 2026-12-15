@@ -4,7 +4,9 @@ from __future__ import annotations
 
 __all__ = [
     "DuplicateNameError",
+    "EffectOptionDeclarationError",
     "IncompatiblePackError",
+    "LobbyEntryError",
     "MalformedManifestError",
     "MalformedSceneError",
     "MalformedVersionError",
@@ -13,6 +15,7 @@ __all__ = [
     "PackCatalog",
     "PackScanError",
     "ReservedNameError",
+    "ReservedOptionError",
     "SceneDeclarationError",
     "SettingOverrideError",
     "SettingOverrides",
@@ -27,15 +30,18 @@ import sys
 
 import engine._path as _path
 from engine.capabilities import UnknownCapabilityError, unknown_capabilities
+from engine.effect_options import LEVEL, EffectOptionError, check_options
 from engine.packs import PackRegistry, _PackEntry, scan_item_names
 from engine.scan_error import PackScanError
 from engine.scene import PackReference, Scene, SceneLocalRegistry, SceneRegistry
 from engine.settings import (
     SCENE_NAMESPACE,
+    OptionDeclaration,
     SettingDeclaration,
     Settings,
     SettingValueError,
     parse_declarations,
+    parse_option_declaration,
     resolve_settings,
 )
 from engine.version import Version
@@ -48,13 +54,20 @@ if TYPE_CHECKING:
 
 _REQUIRED_SCENE_KEYS = ("version", "effect_packs", "rule_packs")
 
-_SCENE_KEYS = _REQUIRED_SCENE_KEYS + ("settings", "ir_codec", "requires")
+_SCENE_KEYS = _REQUIRED_SCENE_KEYS + ("settings", "ir_codec", "requires", "effects")
 
 # The keys a scene.json pack reference may hold; only a Rule pack's may hold "settings".
 _PACK_REFERENCE_KEYS = ("name", "version", "settings")
 
 # The attribute each kind's items export, in packs and scenes alike.
 _EXPORT_ATTR = {"effects": "BUILD", "rules": "RULE"}
+
+# The Rule pack whose Setting lists effects with options, checked at scan (ADR-0018).
+_LOBBY_PACK = "lobby"
+_LOBBY_ENTRIES = "entries"
+
+# The keys an Effect pack's manifest may give one item under its ``effects`` section.
+_EFFECT_ITEM_KEYS = ("options",)
 
 # The Pack manifest each kind's packs carry; a folder without one is not a pack.
 _MANIFEST_NAME = {"effects": "effects.json", "rules": "rules.json"}
@@ -108,6 +121,31 @@ class MalformedManifestError(PackScanError):
         self.path = path
         self.reason = reason
         super().__init__(f"Malformed pack manifest '{path}': {reason}")
+
+
+class EffectOptionDeclarationError(PackScanError):
+    """An Effect pack's manifest declares an **Effect option** badly (ADR-0018).
+
+    *effect* is the item's bare name, *option* the declared option's name.
+    """
+
+    def __init__(self, path: str, effect: str, option: str, reason: str) -> None:
+        self.path = path
+        self.effect = effect
+        self.option = option
+        self.reason = reason
+        super().__init__(
+            f"Effect '{effect}' in '{path}' declares option '{option}' badly: {reason}"
+        )
+
+
+class ReservedOptionError(EffectOptionDeclarationError):
+    """An Effect pack's manifest declares ``level``, which the engine reserves."""
+
+    def __init__(self, path: str, effect: str, option: str) -> None:
+        super().__init__(
+            path, effect, option, "the engine reserves it, and every effect accepts it undeclared"
+        )
 
 
 class MalformedSceneError(PackScanError):
@@ -165,6 +203,24 @@ class SettingOverrideError(SceneDeclarationError):
         self.reason = reason
         super().__init__(
             scene, pack, f"Scene '{scene}' cannot resolve {pack} Setting '{setting}': {reason}"
+        )
+
+
+class LobbyEntryError(SceneDeclarationError):
+    """An entry of the ``lobby`` Rule pack's ``entries`` Setting, as a scene resolves it, is bad.
+
+    *index* is the entry's place in the list; *effect* the qualified effect
+    it names, or ``None`` if it names none. Its options are checked against
+    that effect's declared **Effect options** as ``set_effect`` would check
+    them, so a bad entry fails at boot, not when the lobby shows it.
+    """
+
+    def __init__(self, scene: str, index: int, effect: str | None, reason: str) -> None:
+        self.index = index
+        self.effect = effect
+        self.reason = reason
+        super().__init__(
+            scene, _LOBBY_PACK, f"Scene '{scene}' lobby entry {index} ({effect}): {reason}"
         )
 
 
@@ -274,6 +330,7 @@ def scan_pack_roots(
     _check_override_scenes(overrides, scenes)
     _check_declarations(scenes, effect_packs, rule_packs)
     built = _build_scenes(scenes, rule_packs, overrides)
+    _check_lobby_entries(built, effect_packs)
     for root_name, root in root_paths.items():
         _add_import_parent(root[: -len(root_name)])
     return PackCatalog(
@@ -403,6 +460,64 @@ def _check_kind(
             raise IncompatiblePackError(scene, pack, installed[pack], reference.version)
 
 
+def _check_lobby_entries(built: dict[str, Scene], effect_packs: list[_PackEntry]) -> None:
+    """Check the options of every entry in each scene's resolved lobby ``entries`` Setting.
+
+    Raises:
+        LobbyEntryError: an entry is not an object naming an effect the
+            scene can reach, its options are not an object, or they fail
+            that effect's declaration.
+    """
+    pack_options = {entry.name: entry for entry in effect_packs}
+    for scene_name, scene in built.items():
+        if not any(reference.name == _LOBBY_PACK for reference in scene.rule_packs):
+            continue
+        entries = scene.settings.get(_LOBBY_PACK, _LOBBY_ENTRIES)
+        if not isinstance(entries, list):
+            continue
+        for index, entry in enumerate(entries):
+            _check_lobby_entry(scene_name, scene, pack_options, index, entry)
+
+
+def _check_lobby_entry(
+    scene_name: str,
+    scene: Scene,
+    packs: dict[str, _PackEntry],
+    index: int,
+    entry: object,
+) -> None:
+    if not isinstance(entry, dict):
+        raise LobbyEntryError(scene_name, index, None, f"{entry!r} is not an object")
+    effect = entry.get("effect")
+    if not isinstance(effect, str):
+        raise LobbyEntryError(scene_name, index, None, "names no effect")
+    options = entry.get("options", {})
+    if not isinstance(options, dict):
+        raise LobbyEntryError(scene_name, index, effect, "'options' is not an object")
+    declarations = _entry_declarations(scene_name, scene, packs, index, effect)
+    try:
+        check_options(effect, declarations, options)
+    except EffectOptionError as exc:
+        raise LobbyEntryError(scene_name, index, effect, str(exc)) from exc
+
+
+def _entry_declarations(
+    scene_name: str, scene: Scene, packs: dict[str, _PackEntry], index: int, effect: str
+) -> dict[str, OptionDeclaration]:
+    """Return the declarations of *effect*, which the lobby *scene* must be able to reach."""
+    pack, _, item = effect.partition(".")
+    if pack == SCENE_NAMESPACE:
+        local = scene.local_effect_registry
+        if item in local.items():
+            return local.option_declarations(item)
+    elif (
+        any(reference.name == pack for reference in scene.effect_packs)
+        and item in packs[pack].item_names
+    ):
+        return packs[pack].effect_options.get(item, {})
+    raise LobbyEntryError(scene_name, index, effect, "names an effect the scene cannot reach")
+
+
 def _combine_required_capabilities(
     entry: _SceneScan, pack_requires: dict[str, frozenset[str]]
 ) -> frozenset[str]:
@@ -452,23 +567,29 @@ def _scan_packs(root: str, root_name: str, kind: str, packs: list[_PackEntry]) -
             if entry.name == name:
                 raise DuplicateNameError(name, entry.source_path, pack_dir)
         manifest = _read_manifest(manifest_path)
+        item_names = scan_item_names(pack_dir)
         if kind == "effects":
             _reject_effect_manifest_keys(manifest, manifest_path)
             declarations: dict[str, SettingDeclaration] = {}
             requires: frozenset[str] = frozenset()
+            effect_options = _read_effect_options(
+                manifest, manifest_path, item_names, MalformedManifestError
+            )
         else:
             declarations = read_manifest_declarations(manifest, manifest_path)
             requires = _read_requires(manifest, manifest_path, MalformedManifestError)
+            effect_options = {}
         version = _parse_version(manifest.get("version"), manifest_path)
         packs.append(
             _PackEntry(
                 name=name,
                 version=version,
                 module_prefix=root_name + "." + kind + "." + name,
-                item_names=scan_item_names(pack_dir),
+                item_names=item_names,
                 source_path=pack_dir,
                 declarations=declarations,
                 requires=requires,
+                effect_options=effect_options,
             )
         )
 
@@ -483,6 +604,59 @@ def _reject_effect_manifest_keys(manifest: dict, path: str) -> None:
         raise MalformedManifestError(path, "an effect pack cannot list 'requires'")
     if "settings" in manifest:
         raise MalformedManifestError(path, "an effect pack cannot declare 'settings'")
+
+
+def _read_effect_options(
+    data: dict,
+    path: str,
+    item_names: set[str],
+    malformed: Callable[[str, str], PackScanError],
+) -> dict[str, dict[str, OptionDeclaration]]:
+    """Return each item's Effect option declarations from the ``effects`` section of *data*.
+
+    *data* is an Effect pack's manifest or a scene's ``scene.json``, read from
+    *path*, and *item_names* its effects. An item the section leaves out
+    declares no options. ``malformed(path, reason)`` builds the error for a
+    badly shaped section.
+
+    Raises:
+        PackScanError: from *malformed*: the section, or an item's entry in
+            it, is not shaped ``{item: {"options": {name: declaration}}}``, or
+            names no item.
+        EffectOptionDeclarationError: a declaration is malformed.
+        ReservedOptionError: an item declares ``level``.
+    """
+    section = data.get("effects", {})
+    if not isinstance(section, dict):
+        raise malformed(path, "'effects' is not an object")
+    effect_options: dict[str, dict[str, OptionDeclaration]] = {}
+    for effect, entry in section.items():
+        if effect not in item_names:
+            raise malformed(path, f"'effects' names {effect!r}, which is not one of its effects")
+        if not isinstance(entry, dict):
+            raise malformed(path, f"'effects' entry {effect!r} is not an object")
+        for key in entry:
+            if key not in _EFFECT_ITEM_KEYS:
+                raise malformed(path, f"'effects' entry {effect!r} has unknown key {key!r}")
+        options = entry.get("options", {})
+        if not isinstance(options, dict):
+            raise malformed(path, f"'effects' entry {effect!r} 'options' is not an object")
+        effect_options[effect] = _read_option_declarations(path, effect, options)
+    return effect_options
+
+
+def _read_option_declarations(
+    path: str, effect: str, options: dict
+) -> dict[str, OptionDeclaration]:
+    declarations: dict[str, OptionDeclaration] = {}
+    for option, raw in options.items():
+        if option == LEVEL:
+            raise ReservedOptionError(path, effect, option)
+        try:
+            declarations[option] = parse_option_declaration(option, raw)
+        except ValueError as exc:
+            raise EffectOptionDeclarationError(path, effect, option, str(exc)) from exc
+    return declarations
 
 
 def _scan_scenes(
@@ -509,7 +683,9 @@ def _scan_scenes(
                 "rule_packs": _read_pack_references(name, scene_json, data, "rule_packs"),
                 "ir_codec": _read_ir_codec(name, scene_json, data),
                 "local_rule_registry": _scan_local_items(scene_dir, scene_prefix, "rules"),
-                "local_effect_registry": _scan_local_items(scene_dir, scene_prefix, "effects"),
+                "local_effect_registry": _scan_local_effects(
+                    name, scene_json, data, scene_dir, scene_prefix
+                ),
                 "local_sound_map": _scan_sounds(_path.join(scene_dir, "sounds")),
             },
             source_path=scene_dir,
@@ -646,4 +822,20 @@ def _scan_local_items(scene_dir: str, scene_prefix: str, kind: str) -> SceneLoca
         return SceneLocalRegistry()
     return SceneLocalRegistry._from_items(
         _EXPORT_ATTR[kind], scan_item_names(item_dir), scene_prefix + "." + kind
+    )
+
+
+def _scan_local_effects(
+    scene: str, path: str, data: dict, scene_dir: str, scene_prefix: str
+) -> SceneLocalRegistry:
+    """Return the scene's local effects, with the Effect options its ``scene.json`` declares."""
+    item_dir = _path.join(scene_dir, "effects")
+    item_names = scan_item_names(item_dir) if _path.isdir(item_dir) else set()
+    effect_options = _read_effect_options(
+        data, path, item_names, lambda path, reason: MalformedSceneError(scene, path, reason)
+    )
+    if not item_names:
+        return SceneLocalRegistry()
+    return SceneLocalRegistry._from_items(
+        _EXPORT_ATTR["effects"], item_names, scene_prefix + ".effects", effect_options
     )

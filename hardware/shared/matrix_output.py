@@ -7,16 +7,16 @@ from engine.effects.output import EffectOutput
 class MatrixEffectOutput(EffectOutput):
     """Hardware-agnostic base class for matrix LED outputs with scope-to-row-band routing.
 
-    Subclasses implement ``_write_row(row, pixels)`` to perform the hardware write.
+    Subclasses implement ``_write_row(row, colors)`` to perform the hardware write.
     """
 
-    __slots__ = ("_cols", "_scope_rows", "_zero_buffer")
+    __slots__ = ("_cols", "_scope_rows", "_zero_row")
 
     def __init__(self, cols: int, scope_rows: dict[str, range]) -> None:
         self.min_resolution = cols
         self._cols = cols
         self._scope_rows = scope_rows
-        self._zero_buffer = PixelBuffer(cols)
+        self._zero_row = [0] * cols
 
     def create_buffer(self, scope_key: str) -> PixelBuffer:
         """Return a PixelBuffer sized for one row of the matrix (``cols`` pixels)."""
@@ -25,14 +25,15 @@ class MatrixEffectOutput(EffectOutput):
     def update_pixels(self, scope_key: str, buffer: PixelBuffer) -> None:
         """Write ``buffer`` verbatim to every row in the scope's row band."""
         row_band = self._scope_rows[scope_key]
+        colors = buffer.raw
         for row in row_band:
-            self._write_row(row, buffer)
+            self._write_row(row, colors)
 
     def clear_pixels(self, scope_key: str) -> None:
         row_band = self._scope_rows[scope_key]
         for row in row_band:
-            self._write_row(row, self._zero_buffer)
+            self._write_row(row, self._zero_row)
 
-    def _write_row(self, row: int, pixels: PixelBuffer) -> None:
-        """Write ``pixels`` to hardware row ``row``."""
+    def _write_row(self, row: int, colors: list[int]) -> None:
+        """Write one row's packed RGB ``colors`` to hardware row ``row``."""
         raise NotImplementedError

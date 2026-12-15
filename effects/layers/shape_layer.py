@@ -1,9 +1,9 @@
-from effects.layers.layer import Layer
+from effects.layers.layer import ScrollableLayer
 from effects.shape import EffectShapeFunc
 
 
-class ShapeLayer(Layer):
-    """Wraps a shape function into the Layer protocol.
+class ShapeLayer(ScrollableLayer):
+    """Fills a frame with a shape function's value at each pixel, capped at ``1.0``.
 
     To add position drift, wrap with ``ScrollLayer``.
     """
@@ -16,7 +16,12 @@ class ShapeLayer(Layer):
     def update(self, elapsed: float) -> None:
         """No-op — shape functions are stateless."""
 
-    def sample(self, position: float, pixel_count: int) -> float:
-        """Return the shape value at ``position``, capped at ``1.0``."""
-        v = self._shape(position)
-        return v if v <= 1.0 else 1.0
+    def fill(self, values: list[float], count: int) -> None:
+        self.fill_scrolled(values, count, 0.0)
+
+    def fill_scrolled(self, values: list[float], count: int, offset: float) -> None:
+        shape = self._shape
+        inv_count = 1.0 / count
+        for i in range(count):
+            v = shape((i * inv_count + offset) % 1.0)
+            values[i] = v if v <= 1.0 else 1.0

@@ -3,11 +3,11 @@ from __future__ import annotations
 import pytest
 
 from effects.effect import EffectConfig, PixelBuffer
+from packs.tests.effect_options_helper import declared_config
 
 
 def _config(options: dict | None = None) -> EffectConfig:
-    opts = dict(options) if options else {}
-    return EffectConfig(resolution=16, options=opts)
+    return declared_config("basic.pulse", options)
 
 
 def _build(options: dict | None = None):
@@ -132,24 +132,16 @@ def test_pulse_duration_option_sets_its_phase_length(
     assert all(p == expected for p in _render(effect))
 
 
-def test_pulse_negative_brighten_duration_raises_value_error() -> None:
-    with pytest.raises(ValueError, match="Pulse durations must be non-negative"):
-        _build(options={"brighten_duration": -0.1})
+@pytest.mark.parametrize(
+    "phase", ["brighten_duration", "on_duration", "darken_duration", "off_duration"]
+)
+def test_pulse_negative_duration_is_clamped_to_zero(phase: str) -> None:
+    clamped = _build(options={phase: -0.1})
+    zero = _build(options={phase: 0.0})
 
-
-def test_pulse_negative_on_duration_raises_value_error() -> None:
-    with pytest.raises(ValueError, match="Pulse durations must be non-negative"):
-        _build(options={"on_duration": -1.0})
-
-
-def test_pulse_negative_darken_duration_raises_value_error() -> None:
-    with pytest.raises(ValueError, match="Pulse durations must be non-negative"):
-        _build(options={"darken_duration": -0.5})
-
-
-def test_pulse_negative_off_duration_raises_value_error() -> None:
-    with pytest.raises(ValueError, match="Pulse durations must be non-negative"):
-        _build(options={"off_duration": -0.01})
+    for effect in (clamped, zero):
+        effect.pixels.update(0.75)
+    assert _render(clamped) == _render(zero)
 
 
 def test_pulse_all_zero_durations_raises_value_error() -> None:

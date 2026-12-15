@@ -5,8 +5,8 @@ from effects.layers.progress_renderer import ProgressRenderer
 class ProgressFillEffect(ProgressRenderer):
     """A progress fill that runs from empty to full over ``duration`` on its own clock.
 
-    Advances with each ``update``, so it need not be re-issued every tick. A
-    zero ``duration`` is full on the first ``update``.
+    Advances with each ``update``. A zero ``duration`` is full on the first
+    ``update``.
     """
 
     __slots__ = ("_bar", "_duration", "_elapsed")

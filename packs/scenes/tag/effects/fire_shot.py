@@ -12,10 +12,9 @@ from effects.effect import (
     HapticPattern,
 )
 from engine.effects.builder import ComposedEffectBuilder
-from packs.effects.basic.solid import SolidBuilder
 
 BUILD = ComposedEffectBuilder(
-    SolidBuilder(),
+    "basic.solid",
     options={"color": 0xFFFFFF},
     audio=EffectAudio(
         clips={

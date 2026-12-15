@@ -41,7 +41,8 @@ engine/           Event-driven game loop (CircuitPython/MicroPython-safe)
   pack_catalog.py The pack scan, PackCatalog and the scan-time error family
   scan_error.py   PackScanError base, kept apart so capabilities.py stays importable by hardware
   capabilities.py Capability vocabulary, the Capabilities view and the Capability errors
-  settings.py     Settings view, Setting declaration parsing and resolution
+  settings.py     Settings view, Setting and Effect option declaration parsing, Setting resolution
+  effect_options.py The check of a rule's **Effect options** at `set_effect`/`add_effect` and at `set_option` (`LiveOptions`), and `EffectOptionError`
   version.py      Pack MAJOR.MINOR parsing
   _path.py        Path helpers and the one stem rule for files on disk, for runtimes without `os.path`
   input.py        Input readings and input events
@@ -125,16 +126,18 @@ A map of where the major types live. Authoritative term meanings are in [`GLOSSA
 | Type | Lives in | Role |
 |------|----------|------|
 | `EffectConfig` | `effects/effect.py` | Resolution, options, and listeners for one render pass |
-| `PixelBuffer` | `effects/effect.py` | List-backed in-memory pixel buffer of packed RGB values |
+| `PixelBuffer` | `effects/effect.py` | List-backed in-memory pixel buffer of packed RGB values; its `raw` list is the engine's internal pixel seam |
 | `EffectVerb` | `effects/effect.py` | Key for an effect's clips and patterns; the engine owns `START`/`STOP`, and each effect declares its own custom verbs |
 | `Effect` | `effects/effect.py` | The **Effect**; builders return plain instances |
-| `Layer` | `effects/layers/layer.py` | Base class of every **Layer** |
-| `Scroll` | `effects/layers/scroll.py` | Base class of the position scroll helpers |
-| `LayerRenderer` | `effects/layers/renderer.py` | Single-layer `Effect` |
-| `AddColorsRenderer` | `effects/layers/add_colors_renderer.py` | Composites layers by summing packed RGB colors |
-| `AddSamplesRenderer` | `effects/layers/add_samples_renderer.py` | Composites layers by summing float samples then sampling a palette |
-| `ProgressRenderer` | `effects/layers/progress_renderer.py` | Progress fill in one raw RGB color, no palette |
-| `Palette` / `PaletteLUT256` | `effects/palette.py` | Maps float [0,1] → packed RGB; LUT variant is pre-computed |
+| `Layer` | `effects/layers/layer.py` | Base class of every **Layer**: `fill` overwrites a frame of values, `add_to` adds to one |
+| `BoltLayer` / `BreezeLayer` | `effects/layers/bolt_layer.py`, `effects/layers/breeze_layer.py` | Lightning's bolt and air's breeze, generic layers kept in `effects.layers` so they compile native |
+| `ScrollableLayer` | `effects/layers/layer.py` | A `Layer` that can also fill a frame with its positions shifted, which `ScrollLayer` needs (`FlameLayer`, `ShapeLayer`) |
+| `Scroll` | `effects/layers/scroll.py` | Base class of the position scroll helpers; `ScrollLayer` reads its `offset` once a frame |
+| `LayerRenderer` | `effects/layers/renderer.py` | Single-layer `Effect`: the layer fills the renderer's value list, which its palette maps to colors |
+| `AddColorsRenderer` | `effects/layers/add_colors_renderer.py` | Composites layers by summing packed RGB colors: each layer fills the renderer's value list, which its own palette adds to the frame |
+| `AddSamplesRenderer` | `effects/layers/add_samples_renderer.py` | Composites layers by adding each one's frame to the renderer's value list, then mapping it through a palette |
+| `ProgressRenderer` | `effects/layers/progress_renderer.py` | Progress fill in one raw RGB color, no palette; `progress` and `color` are live |
+| `Palette` / `PaletteLUT256` | `effects/palette.py` | Maps float [0,1] → packed RGB; `paint` maps a whole frame of values in one call, and `add_paint` adds their colors; the LUT variant is pre-computed |
 | `Shape` | `effects/shape.py` | Factory for `EffectShapeFunc` callables (gradient, sine, checkers, …) |
 | `EffectControls` | `engine/state.py` | Rule-facing effect seam |
 | `EffectAdmin` | `engine/effects/admin.py` | Scene-transition seam, reserved for `SceneManager` |
@@ -142,8 +145,9 @@ A map of where the major types live. Authoritative term meanings are in [`GLOSSA
 | `EffectManager` | `engine/effects/manager.py` | Concrete `EffectControls` + `EffectAdmin`; routes effects to outputs by scope |
 | `EffectOutput` | `engine/effects/output.py` | Abstract hardware output port |
 | `EffectBuilder` | `engine/effects/builder.py` | Builds one effect item's `Effect`; each effect item exports one as `BUILD` |
-| `ComposedEffectBuilder` | `engine/effects/builder.py` | `EffectBuilder` that composes a base effect's pixels with declared audio and haptic |
-| `EffectReceipt` | `engine/state.py` | Handle for a running effect; `stop` plus `brightness`/`loudness` controls |
+| `ComposedEffectBuilder` | `engine/effects/builder.py` | Wrapper `EffectBuilder`: a base effect, named by its qualified name and given fixed options (checked when the namespace first resolves it), plus declared audio and haptic |
+| `EffectReceipt` | `engine/state.py` | Handle for a running effect; `stop`, clamped `brightness`/`loudness` controls, and `set_option` for a live **Effect option** |
+| `LiveOptions` | `engine/effect_options.py` | A built effect's live options, held by its receipt: checks a `set_option` value against the declaration, then sets it on the effect's pixels |
 | `ScopeValue` / `Scope` | `engine/state.py` | Output-agnostic routing keys (see glossary) |
 | `NetworkControls` | `engine/state.py` | Rule-facing send-only network seam |
 | `ActiveSceneNamespace` | `engine/namespace.py` | The **Active scene namespace** |
@@ -152,6 +156,8 @@ A map of where the major types live. Authoritative term meanings are in [`GLOSSA
 | `SceneRun` | `engine/state.py` | One run of a scene: its `GameState` and rules; the only dispatcher of the scene's queued events |
 | `Capabilities` | `engine/capabilities.py` | Read-only view of the device's **Capabilities** that rules ask |
 | `Settings` | `engine/settings.py` | One scene's resolved **Settings**, built by the catalog scan |
+| `SettingDeclaration` / `OptionDeclaration` | `engine/settings.py` | One declared **Setting**; an **Effect option**'s declaration adds `min`, `max` and `live` (ADR-0018) |
+| `EffectOptionError` | `engine/effect_options.py` | The **EffectOptionError**: `set_effect`/`add_effect` found an undeclared, mistyped or missing required option, or `set_option` one that is not live or mistyped |
 | `GameRule` | `engine/engine.py` | Base class of every rule |
 | `Scene` | `engine/scene.py` | The **Scene** record, built once by the scan |
 | `SceneControls` | `engine/state.py` | Rule-facing scene-transition seam (ADR-0005) |
@@ -166,6 +172,8 @@ A map of where the major types live. Authoritative term meanings are in [`GLOSSA
 | `PackCatalog` | `engine/pack_catalog.py` | The **PackCatalog**: the product of one scan of every **Pack root** |
 | `SceneRegistry` | `engine/scene.py` | The **SceneRegistry** |
 | `UnknownCapabilityError` / `MissingCapabilityError` | `engine/capabilities.py` | The **Capability errors** |
+| `EffectOptionDeclarationError` / `ReservedOptionError` | `engine/pack_catalog.py` | **PackScanError**s for a bad Effect option declaration in `effects.json` or `scene.json`, and for one of the reserved `level` |
+| `LobbyEntryError` | `engine/pack_catalog.py` | **PackScanError** for a lobby `entries` item that names no effect the scene can reach, or whose options fail its declaration |
 | `Event` / `EventGroup` | `engine/events.py` | Named events grouped by category |
 | `Timer` | `engine/timer.py` | The **Timer** |
 | `Aura` | `magic/aura.py` | A player/object's magic pool + active `Spells` collection |
@@ -244,6 +252,9 @@ Rules an agent must not break, in every package, `scripts/` included.
 - **Capabilities are checked for the scene about to run** — never for every installed scene at scan, and against what **Device assembly** built, never against `DeviceConfig` (`engine/capabilities.py`, `engine/scene.py`, ADR-0004)
 - **A parsed `DeviceConfig` never changes** — narrow it with `isolate`, the one derivation, or parse a different mapping again; every config then satisfies its `NeoPixelCurrentBudgetConfig` (`hardware/shared/device_config.py`)
 - **Settings are read-only after the scan** — rules read them through the `Settings` view, never through `GameState`'s `get`/`set` (`engine/settings.py`, ADR-0003)
+- **Effect options are checked when an effect starts, never per frame** — an Effect pack declares each item's options under `effects` in `effects.json`, the scan rejects a bad declaration, and `set_effect`/`add_effect` check a rule's options, clamp them and fill the defaults before the builder runs, so a builder reads each option with no default of its own. `level` is reserved and accepted by every effect; `brightness` and `loudness` are receipt fields, not options. A scene declares its Scene-local effects' options the same way, under `effects` in `scene.json`; an item that declares none accepts only `level`. A wrapper effect (`ComposedEffectBuilder`) declares only the options it exposes, none of them its base's; the first time the namespace resolves it, it checks the base options the wrapper fixes against the base's declaration, without clamping, and fills the base's defaults once (`engine/effect_options.py`, `engine/pack_catalog.py`, `engine/namespace.py`, ADR-0018)
+- **A live option changes the running effect, never rebuilds it** — when the engine builds an effect, its receipt gets the effect's `LiveOptions`, so `receipt.set_option(name, value)` reaches the effect wherever it runs, held under an Overlay too. It checks the name is declared `live` and the type, clamps to the range, then calls the pixels' `set_option`, which writes a plain field through the same setter the build used; the next frame reads it. On a stopped receipt it checks, then does nothing. Rules move a running bar this way instead of re-issuing `set_effect` (`engine/state.py`, `engine/effect_options.py`, ADR-0018)
+- **The lobby's entries are checked at scan** — in a scene that runs the `lobby` Rule pack, each item of its resolved `entries` Setting must name an effect the scene can reach, with options that pass that effect's declaration, or the scan raises `LobbyEntryError`, so a bad entry fails at boot and not when the lobby shows it (`engine/pack_catalog.py`)
 - **Polled parts are order-independent** — no **Polled part** reads another's state within the same poll (`hardware/shared/polled_part.py`, `hardware/shared/device_assembly.py`)
 - **One Reboot path between scenes** — rules never load a scene in-process (`engine/scene.py`, ADR-0005)
 - **SD sync has one wire format** — both ends frame lines through `hardware/shared/sd_sync_protocol.py`, so a change reaches the device and the host at once; one protocol test pins the bytes, and other SD-sync tests assert only what moved (ADR-0011)
@@ -265,6 +276,8 @@ Rules an agent must not break, in every package, `scripts/` included.
 - **One level interpolation** — **Game Level** and **Effect Level** values scale through `level_lerp` alone; never add a second (`engine/lerp.py`, `effects/level.py`)
 - **One scan** — only the **PackCatalog** scans packs, scenes and sounds, and nothing re-checks a scene's declarations at load time (`engine/pack_catalog.py`)
 - **One boot** — the **Scene boot** is the only boot, for the device, tests and examples; no call site sequences its steps (`app/scene_composition.py`)
+- **Only engine code reaches a `PixelBuffer`'s raw list** — the merge (`engine/effects/merge.py`), the Renderers in `effects.layers` and the pixel outputs (`hardware/`) read and write `PixelBuffer.raw` to skip a call per pixel; pack code uses the item methods, which `packs/tests/test_raw_pixel_seam.py` enforces (`effects/effect.py`, ADR-0019)
+- **A Layer renders a whole frame, into a list its Renderer owns** — a Renderer sizes its float list to the buffer's capacity once and reuses it every frame, so a frame allocates nothing; it may render once per scope key in a frame, at different counts, and the layer fills only the count it is given. No layer has a per-pixel `sample`, and the base `Layer` has no per-pixel fallback (`effects/layers/`, ADR-0019)
 - **The frame-rate sweep restores `aura-device.json`** — it resizes the device's config per run and always puts the original back (`scripts/frame_rate_sweep.py`)
 - **A Deploy plan is decided once** — carrying it out never re-checks a flag or re-decides what the plan holds (`scripts/deploy.py`)
 

@@ -3,6 +3,12 @@ import pytest
 from effects.layers.pulse_layer import PulseLayer
 
 
+def _brightness(layer: PulseLayer) -> float:
+    values = [-1.0]
+    layer.fill(values, 1)
+    return values[0]
+
+
 def _layer(
     brighten: float = 0.5,
     on: float = 0.5,
@@ -87,7 +93,7 @@ def test_pulse_layer_at_peak_true_only_on_the_tick_that_ends_brighten() -> None:
     assert [i for i, peak in enumerate(peaks) if peak] == [1, 9]
 
 
-def test_pulse_layer_sample_correct_after_more_than_one_cycle() -> None:
+def test_pulse_layer_brightness_correct_after_more_than_one_cycle() -> None:
     # After 2.0 s (one full cycle), elapsed=0.0 visually → start brightness=0.0
     layer_a = _layer()
     layer_a.update(0.25)
@@ -95,4 +101,4 @@ def test_pulse_layer_sample_correct_after_more_than_one_cycle() -> None:
     layer_b = _layer()
     layer_b.update(2.25)  # full cycle (2.0) + 0.25
 
-    assert layer_a.sample(0.0, 10) == pytest.approx(layer_b.sample(0.0, 10))
+    assert _brightness(layer_a) == pytest.approx(_brightness(layer_b))

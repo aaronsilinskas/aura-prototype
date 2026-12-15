@@ -1,3 +1,5 @@
+import pytest
+
 from effects.effect import PixelBuffer
 from engine.effects.merge import ADDITIVE, SPLIT
 from engine.state import EffectReceipt
@@ -153,3 +155,58 @@ def test_additive_merge_treats_missing_receipt_as_full_brightness() -> None:
     result = ADDITIVE.merge([a, b], [None, None])
 
     assert list(result) == [0xC80000]  # 100 + 100, neither scaled down
+
+
+def _float_scaled(channel: int, brightness: float) -> int:
+    return int(channel * brightness)
+
+
+def _channels(color: int) -> tuple[int, int, int]:
+    return (color >> 16) & 255, (color >> 8) & 255, color & 255
+
+
+_BRIGHTNESSES = [step / 64 for step in range(65)] + [0.999, 0.333, 0.001]
+
+
+@pytest.mark.parametrize("merge", [SPLIT, ADDITIVE], ids=["split", "additive"])
+def test_dimmed_merge_is_within_one_step_per_channel_of_float_scaling(merge) -> None:
+    # Every channel value, so the bound holds across the whole 0-255 range.
+    colors = [(c << 16) | ((255 - c) << 8) | (c // 2) for c in range(256)]
+    for brightness in _BRIGHTNESSES:
+        buf = _buffer(colors)
+
+        result = merge.merge([buf], [_receipt(brightness)])
+
+        for color, merged in zip(colors, result):
+            for channel, got in zip(_channels(color), _channels(merged)):
+                assert abs(got - _float_scaled(channel, brightness)) <= 1, (brightness, channel)
+
+
+@pytest.mark.parametrize("merge", [SPLIT, ADDITIVE], ids=["split", "additive"])
+def test_merge_at_zero_brightness_is_black(merge) -> None:
+    buf = _buffer([0xFFFFFF, 0x123456])
+
+    result = merge.merge([buf], [_receipt(0.0)])
+
+    assert list(result) == [0, 0]
+
+
+def test_split_merge_at_full_brightness_copies_later_parts_unchanged() -> None:
+    low = _buffer([0x010203], capacity=3)
+    low.resize(1)
+    high = _buffer([0xFEFDFC, 0x7F8081], capacity=3)
+    high.resize(2)
+
+    result = SPLIT.merge([low, high], [_receipt(1.0), _receipt(1.0)])
+
+    assert list(result) == [0x010203, 0xFEFDFC, 0x7F8081]
+
+
+def test_additive_merge_dims_the_second_buffer_within_one_step_of_float_scaling() -> None:
+    a = _buffer([0x000000])
+    b = _buffer([0xC8C8C8])  # 200 each
+
+    result = ADDITIVE.merge([a, b], [_receipt(1.0), _receipt(0.3)])
+
+    for got in _channels(result[0]):
+        assert abs(got - int(200 * 0.3)) <= 1

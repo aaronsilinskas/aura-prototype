@@ -21,6 +21,8 @@ from engine.state import Scope
 from engine.tests.effects.helpers import SpyEffectOutput
 from engine.tests.helpers import make_scene, make_scene_registry, make_scene_runtime
 from engine.version import Version
+from packs.tests.effect_options_helper import build_declared
+from packs.tests.frame_hashes import ITEM_OPTIONS
 
 _PACKS_ROOT = os.path.normpath(os.path.join(os.path.dirname(__file__), ".."))
 
@@ -96,9 +98,12 @@ def test_red_light_green_light_scene_local_warning_sting_effect_has_pixels(
     scene = scene_registry.get("red_light_green_light")
     local_effects = scene.local_effect_registry
 
-    builder = local_effects.get("warning_sting", EffectBuilder)
-    config = EffectConfig(resolution=16, options={})
-    effect = builder("warning_sting", config)
+    assert "warning_sting" in local_effects.items()
+    effect = build_declared(
+        "scene.warning_sting",
+        ITEM_OPTIONS["scene.warning_sting"],
+        scene="red_light_green_light",
+    )
     assert effect.pixels is not None
 
 
@@ -271,8 +276,8 @@ def _resolve_every_local_clip(catalog: PackCatalog, scene_name: str) -> list[str
 
     resolved_paths = []
     for effect_name in local_effects.items():
-        builder = local_effects.get(effect_name, EffectBuilder)
-        effect = builder(effect_name, EffectConfig(resolution=16, options={}))
+        qualified = "scene." + effect_name
+        effect = build_declared(qualified, ITEM_OPTIONS.get(qualified, {}), scene=scene_name)
         if effect.audio is None:
             continue
         for clip in effect.audio.clips.values():

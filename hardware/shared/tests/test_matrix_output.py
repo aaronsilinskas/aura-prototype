@@ -12,8 +12,8 @@ class SpyMatrixOutput(MatrixEffectOutput):
         self.scopes = []
         self.write_row_calls: list = []
 
-    def _write_row(self, row: int, pixels: PixelBuffer) -> None:
-        self.write_row_calls.append((row, pixels))
+    def _write_row(self, row: int, colors: list[int]) -> None:
+        self.write_row_calls.append((row, list(colors)))
 
 
 _SCOPE_ROWS = {
@@ -85,7 +85,7 @@ def test_update_pixels_writes_the_same_buffer_verbatim_to_every_row(
     buf[0] = 0xFF0000
     output.update_pixels("personal", buf)
     for _, pixels in output.write_row_calls:
-        assert pixels is buf
+        assert pixels == list(buf)
 
 
 def test_clear_pixels_zeros_every_row_in_scope_band(output: SpyMatrixOutput) -> None:
@@ -113,4 +113,4 @@ def test_clear_pixels_writes_zeros_regardless_of_prior_state(output: SpyMatrixOu
 def test_write_row_raises_not_implemented() -> None:
     base = MatrixEffectOutput(cols=4, scope_rows={"key": range(0, 1)})
     with pytest.raises(NotImplementedError):
-        base._write_row(0, PixelBuffer(4))
+        base._write_row(0, [0] * 4)

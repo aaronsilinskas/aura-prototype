@@ -224,7 +224,9 @@ imported only when first used.
 
 - **Effect pack**: manifest `effects.json`; each `.py` file exports `BUILD`, a
   `(name, config) → Effect` callable. Effects are named `"pack.effect"`, e.g.
-  `"elements.fire"`.
+  `"elements.fire"`. Its manifest's `effects` section declares each effect's
+  **Effect options**, which `set_effect` checks. A scene's `scene.json`
+  declares its own effects' options in the same `effects` section.
 - **Rule pack**: manifest `rules.json`; each `.py` file exports `RULE`, a
   `GameRule` instance. Its manifest can also declare **Settings** and the
   **Capabilities** the rules need:
@@ -263,6 +265,7 @@ A scene is described by its `scene.json`:
 | `settings` | Optional. The scene's own Settings, in the manifest's shape |
 | `requires` | Optional. Capabilities the scene can't be played without, on top of its rule packs' |
 | `ir_codec` | Optional. The infrared message format: `"aura"` (default) or `"tag"` |
+| `effects` | Optional. The **Effect options** of the scene's own effects, in an Effect pack manifest's shape |
 
 A Setting's `type` is `int`, `float`, `bool`, `str` or `list`. One with no
 `default` must be set by every scene that uses the pack. Rules read Settings with

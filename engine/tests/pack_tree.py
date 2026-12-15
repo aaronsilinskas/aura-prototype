@@ -46,16 +46,26 @@ class PackTree:
         settings: dict[str, object] | None = None,
         requires: object = None,
         manifest: str | None = None,
+        effects: object = None,
     ) -> Path:
         """Create effect pack *name* under *root*, with ``effects.json`` stating *version*.
 
-        *settings* is the manifest's ``settings`` section; effect packs declare
-        no Settings, so it exists only to build a manifest the scan rejects.
-        *requires*, when given, is its ``requires`` list. *manifest*
-        gives the manifest's raw text instead; ``version=None`` omits the version.
+        *effects*, when given, is the manifest's ``effects`` section, its
+        items' Effect option declarations. *settings* is the manifest's
+        ``settings`` section; effect packs declare no Settings, so it exists
+        only to build a manifest the scan rejects. *requires*, when given, is
+        its ``requires`` list. *manifest* gives the manifest's raw text
+        instead; ``version=None`` omits the version.
         """
         pack_dir = self._pack(
-            root / "effects" / name, "effects.json", version, settings, requires, manifest, items
+            root / "effects" / name,
+            "effects.json",
+            version,
+            settings,
+            requires,
+            manifest,
+            items,
+            effects,
         )
         _write_sounds(pack_dir, sounds)
         return pack_dir
@@ -78,7 +88,7 @@ class PackTree:
         gives the manifest's raw text instead; ``version=None`` omits the version.
         """
         return self._pack(
-            root / "rules" / name, "rules.json", version, settings, requires, manifest, items
+            root / "rules" / name, "rules.json", version, settings, requires, manifest, items, None
         )
 
     def scene(
@@ -93,13 +103,16 @@ class PackTree:
         rules: dict[str, str] | None = None,
         sounds: Iterable[str] = (),
         scene_json: str | None = None,
+        effect_options: object = None,
         **fields: object,
     ) -> Path:
         """Create scene *name* under *root* and return its directory.
 
-        ``scene.json`` is built from *version*, *effect_packs*, *rule_packs* and
-        any extra *fields* (``ir_codec``, ``settings``, ``requires``), unless *scene_json*
-        gives its raw text instead.
+        *effects* and *rules* are its scene-local items. ``scene.json`` is built
+        from *version*, *effect_packs*, *rule_packs*, *effect_options* (its
+        ``effects`` section, the Scene-local effects' Effect option
+        declarations) and any extra *fields* (``ir_codec``, ``settings``,
+        ``requires``), unless *scene_json* gives its raw text instead.
         """
         scene_dir = root / "scenes" / name
         scene_dir.mkdir(parents=True, exist_ok=True)
@@ -109,6 +122,8 @@ class PackTree:
                 "effect_packs": effect_packs or [],
                 "rule_packs": rule_packs or [],
             }
+            if effect_options is not None:
+                data["effects"] = effect_options
             data.update(fields)
             scene_json = json.dumps(data)
         (scene_dir / "scene.json").write_text(scene_json)
@@ -153,6 +168,7 @@ class PackTree:
         requires: object,
         manifest: str | None,
         items: dict[str, str] | None,
+        effects: object,
     ) -> Path:
         pack_dir.mkdir(parents=True, exist_ok=True)
         if manifest is None:
@@ -163,6 +179,8 @@ class PackTree:
                 data["settings"] = settings
             if requires is not None:
                 data["requires"] = requires
+            if effects is not None:
+                data["effects"] = effects
             if data:
                 manifest = json.dumps(data)
         if manifest is not None:

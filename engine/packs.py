@@ -9,7 +9,7 @@ TYPE_CHECKING = False
 if TYPE_CHECKING:
     from typing import TypeVar
 
-    from engine.settings import SettingDeclaration
+    from engine.settings import OptionDeclaration, SettingDeclaration
     from engine.version import Version
 
     T = TypeVar("T")
@@ -139,6 +139,7 @@ class _PackEntry:
 
     __slots__ = (
         "declarations",
+        "effect_options",
         "item_names",
         "module_prefix",
         "name",
@@ -156,8 +157,11 @@ class _PackEntry:
         source_path: str,
         declarations: dict[str, SettingDeclaration] | None = None,
         requires: frozenset[str] = frozenset(),
+        effect_options: dict[str, dict[str, OptionDeclaration]] | None = None,
     ) -> None:
         self.declarations = declarations if declarations is not None else {}
+        # An Effect pack's Effect option declarations, by item; an item left out declares none.
+        self.effect_options = effect_options if effect_options is not None else {}
         # The Capabilities a Rule pack's manifest lists; effect packs list none.
         self.requires = requires
         self.name = name
@@ -235,6 +239,17 @@ class PackRegistry:
         value = load_item(full_module, self._item_attr, context, expected_class)
         self._cache[cache_key] = value
         return value
+
+    def option_declarations(self, pack_name: str, item_name: str) -> dict[str, OptionDeclaration]:
+        """Return the **Effect option** declarations of *item_name* in *pack_name*; ``{}`` if none.
+
+        Raises:
+            UnknownPackError: if *pack_name* is unknown.
+        """
+        meta = self._packs.get(pack_name)
+        if meta is None:
+            raise UnknownPackError(pack_name)
+        return meta.effect_options.get(item_name, {})
 
     def items(self, pack_name: str) -> list[str]:
         """Return item names for *pack_name* in alphabetical order.

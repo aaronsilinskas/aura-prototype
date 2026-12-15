@@ -19,7 +19,9 @@ def _fill(duration: float) -> tuple[ProgressFillEffect, ProgressLayer]:
 
 
 def _progress(layer: ProgressLayer) -> float:
-    return layer.sample(0.0, 1)
+    values = [0.0]
+    layer.fill(values, 1)
+    return values[0]
 
 
 def test_progress_is_empty_before_any_update() -> None:

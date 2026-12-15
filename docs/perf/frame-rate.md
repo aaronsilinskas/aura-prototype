@@ -47,6 +47,50 @@ Reopen this if the device comes to hold a large read-only table loaded from a fi
 
 Each measured build adds a section, newest first, headed with the board, firmware version, commit and build mode.
 
+## Pimoroni Pico Plus 2 (RP2350B), CircuitPython 11.0.0, 61adc29c, per-frame effects API (#1547)
+
+Measured 2026-12-13 on the same board, `aura-device.json` and libraries as the sections below, IR on. This is the spike's per-frame design, built for real across tickets #1549-#1557. A layer writes or adds a whole frame (`fill`, `add_to`), and the per-pixel `sample` method is gone, with no fallback. The merge scales a color by integer multiply-shift where `_scale_color` used to, and skips the scale at brightness 1.0. Every ticket that changes frames keeps the frame hashes that #1549 recorded.
+
+Each ticket ran its build between two controls in the same session: the spec branch before the ticket, run before and after the build. Every run is 2 boots, at 24, 60 and 250 pixels. The two controls agree within 2.9% on every row, except `lightning` at 250 pixels, which drifts up to 5.6% (#1551) and 5.2% (#1555).
+
+**Gain from each ticket**, against the mean of its two controls, at 24 / 60 / 250 pixels:
+
+| Ticket | Change | fire | dark | lightning | time |
+|---|---|---:|---:|---:|---:|
+| #1550 | Raw pixel list, merge fast path, integer brightness, slice copy | +18 / +29 / +49% | +14 / +22 / +34% | +14 / +20 / +26% | +16 / +23 / +32% |
+| #1550, brightness 0.5 | The same, with the benchmark's effects at brightness 0.5 | +15 / +23 / +37% | +14 / +20 / +28% | +12 / +15 / +23% | +13 / +18 / +25% |
+| #1553 | Effect pack option declarations | +1 / +0 / +1% | -3 / -2 / -2% | +1 / +3 / +2% | +2 / +2 / +3% |
+| #1554 | Scene-local option declarations, wrapper and lobby checks | +0 / +0 / -0% | -0 / -1 / -5% | -0 / -0 / +0% | +0 / +0 / +1% |
+| #1551 | Per-frame fire and lightning, bolt layer native | +6 / +12 / +25% | +2 / +5 / +3% | +40 / +81 / +178% | -0 / -1 / -1% |
+| #1552 | Sparkle scatter for dark, per-frame pulse | +0 / +0 / -0% | +35 / +84 / +299% | +0 / +1 / -1% | +0 / -0 / +0% |
+| #1555 | `EffectReceipt.set_option` for live options | +0 / +0 / +0% | +0 / -3 / -1% | +0 / -0 / -0% | -1 / -1 / -1% |
+| #1556 | Per-frame time, shapes and scroll; `sample` removed | +0 / -0 / +0% | +0 / +0 / +0% | -0 / -0 / -2% | +23 / +46 / +87% |
+| #1557 | Progress bars move through `set_option` | -0 / -0 / +0% | +0 / -0 / -0% | -0 / +0 / +1% | +0 / +0 / +0% |
+
+- The tickets are in the order they joined the spec branch.
+- **The integer brightness path's baseline** is the brightness 0.5 row: +12% to +37%. Its control is one run at brightness 0.5, not two. At brightness 0.5 every frame takes the integer scale, so this row measures that path and not the skip at 1.0.
+- **No declaration or update ticket regresses by more than 5%.** The worst row is `dark` at 250 pixels in #1554, at -5% (18.3 against a control mean of 19.2). That is noise: `dark` is the random sparkle effect, and its controls in the same session spread from 18.8 to 19.6.
+- **#1556 has one control at 60 and 250 pixels.** Its second control finished 24 pixels only (within 0.5% of the first), and its 60-pixel boot ended without a result when the host slept.
+
+**End state.** The spec's base is `main` (4b072abe), measured as #1550's first control. That control ran 22279fd6, which adds only the frame-hash tests to `main`. No single run measured the spec branch's tip. #1557's build lacks #1556, so `time` comes from #1556's build; the other three effects come from #1557's build, which #1556 doesn't change by more than 2%. The spike's build with all four changes is in the section below.
+
+| Effect | Pixels | Spec base | End state | Change | Spike, all four |
+|---|---:|---:|---:|---:|---:|
+| fire | 24 | 101.9 | 127.3 | +25% | 127.7 |
+| fire | 60 | 68.4 | 98.8 | +45% | 99.1 |
+| fire | 250 | 25.3 | 46.8 | +85% | 47.0 |
+| dark | 24 | 89.1 | 135.6 | +52% | 142.2 |
+| dark | 60 | 55.1 | 129.7 | +135% | 135.9 |
+| dark | 250 | 19.1 | 107.1 | +460% | 112.2 |
+| lightning | 24 | 74.2 | 117.2 | +58% | 118.2 |
+| lightning | 60 | 44.0 | 94.4 | +115% | 95.7 |
+| lightning | 250 | 13.9 | 47.8 | +245% | 49.2 |
+| time | 24 | 83.2 | 116.8 | +40% | 95.5 |
+| time | 60 | 51.5 | 90.1 | +75% | 62.6 |
+| time | 250 | 17.0 | 40.9 | +141% | 22.2 |
+
+`fire`, `dark` and `lightning` end within 5% of the spike's frame rates. `time` ends well ahead of the spike, which left its renderer and layers per pixel. Only 24, 60 and 250 pixels were run, so the max isn't remeasured.
+
 ## Pimoroni Pico Plus 2 (RP2350B), CircuitPython 11.0.0, spike on 700616d7, per-frame layers, merge fast path, slice copy, sparkle scatter
 
 Measured 2026-12-13 on the same board, `aura-device.json` and libraries as the section below, IR on. This is a throwaway spike for #1518, not a merged build: it measures which parts of a per-frame effects API pay, before the API is designed. Four changes were measured one at a time, each on top of the one before:

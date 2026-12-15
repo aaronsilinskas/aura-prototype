@@ -6,7 +6,7 @@ from effects.layers.layer import Layer
 class PulseLayer(Layer):
     """Four-phase brightness oscillator: brighten → on → darken → off.
 
-    Returns brightness in ``[0.0, 1.0]`` from ``sample()``, suitable for
+    Fills every pixel with one brightness in ``[0.0, 1.0]``, suitable for
     driving a two-stop palette that maps ``0.0`` to a start color and ``1.0``
     to an end color.
 
@@ -17,9 +17,6 @@ class PulseLayer(Layer):
         boundaries; ``update`` applies the modulo locally to pick the phase.
       - ``at_peak`` is set to ``True`` on the tick when the cursor reaches the
         end of the brighten phase (via interval-crossing detection).
-    Sampling model:
-      - ``sample()`` returns the same brightness for every position; both
-        ``position`` and ``pixel_count`` are ignored.
     """
 
     __slots__ = (
@@ -75,5 +72,12 @@ class PulseLayer(Layer):
         else:
             self._brightness = 0.0
 
-    def sample(self, position: float, pixel_count: int) -> float:
-        return self._brightness
+    def fill(self, values: list[float], count: int) -> None:
+        brightness = self._brightness
+        for i in range(count):
+            values[i] = brightness
+
+    def add_to(self, values: list[float], count: int) -> None:
+        brightness = self._brightness
+        for i in range(count):
+            values[i] += brightness

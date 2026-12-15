@@ -1,35 +1,29 @@
 """Tag scene "warning_pulse" effect — looping countdown pulse with a blip + buzz on each peak.
 
-Built on ``basic.pulse``. Takes one option, ``pulse_duration``: seconds per
-pulse. The Starting rule always passes the ``warning_pulse_duration`` Setting;
-the 1-second default is only a fallback and does not track that Setting.
+Built on ``basic.pulse``. Its one option, ``pulse_duration`` (seconds per
+pulse, required), is declared in the scene's ``scene.json``. The Starting rule
+passes the ``warning_pulse_duration`` Setting.
 
-The effect owns its look: any color or phase option a caller passes is
-overridden.
+The effect owns its look, so it exposes none of the pulse's color or phase
+options.
 """
 
 from __future__ import annotations
 
 from effects.effect import (
     AudioPlaybackConfig,
-    Effect,
     EffectAudio,
     EffectConfig,
     EffectHaptic,
     HapticPattern,
 )
-from engine.effects.builder import EffectBuilder
+from engine.effects.builder import ComposedEffectBuilder
 from packs.effects.basic.helpers.pulse_effect import PulseEffect
-from packs.effects.basic.pulse import PulseBuilder
 
 TYPE_CHECKING = False
 
 if TYPE_CHECKING:
     from typing import Final
-
-_pulse = PulseBuilder()
-
-_DEFAULT_PULSE_DURATION: Final = 1.0
 
 _BRIGHTEN_SHARE: Final = 0.5
 _DARKEN_SHARE: Final = 0.5
@@ -43,24 +37,16 @@ _WARNING_PULSE_HAPTIC: Final = EffectHaptic(
 )
 
 
-class _Builder(EffectBuilder):
-    def __call__(self, name: str, config: EffectConfig) -> Effect:
-        pulse = config.get_option("pulse_duration", _DEFAULT_PULSE_DURATION)
-        look: dict[str, object] = {
-            "start_color": 0x000000,
-            "end_color": 0xFFFFFF,
-            "brighten_duration": pulse * _BRIGHTEN_SHARE,
-            "on_duration": 0.0,
-            "darken_duration": pulse * _DARKEN_SHARE,
-            "off_duration": 0.0,
-        }
-        base = _pulse(name, config.with_options(look))
-        return Effect(
-            name=base.name,
-            pixels=base.pixels,
-            audio=_WARNING_PULSE_AUDIO,
-            haptic=_WARNING_PULSE_HAPTIC,
-        )
+class _Builder(ComposedEffectBuilder):
+    def derive_options(self, config: EffectConfig, options: dict[str, object]) -> None:
+        pulse = config.get_option("pulse_duration")
+        options["brighten_duration"] = pulse * _BRIGHTEN_SHARE
+        options["darken_duration"] = pulse * _DARKEN_SHARE
 
 
-BUILD = _Builder()
+BUILD = _Builder(
+    "basic.pulse",
+    options={"on_duration": 0.0, "off_duration": 0.0},
+    audio=_WARNING_PULSE_AUDIO,
+    haptic=_WARNING_PULSE_HAPTIC,
+)

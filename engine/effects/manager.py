@@ -8,6 +8,7 @@ from effects.effect import (
     PixelBuffer,
     ResolvedClip,
 )
+from engine.effect_options import LiveOptions, check_options
 from engine.effects.admin import EffectAdmin, HeldEffects, SceneView
 from engine.effects.merge import SPLIT
 from engine.events import EffectEvent
@@ -139,19 +140,19 @@ class EffectManager(EffectControls, EffectAdmin):
             keys: tuple[str, ...],
             pack_name: str,
             effect_name: str,
-            receipt: EffectReceipt,
             output_buffers: list[dict[str, PixelBuffer] | None],
         ) -> None:
             self.keys: tuple[str, ...] = keys
             self.pack_name: str = pack_name
             self.effect_name: str = effect_name
-            self.receipt: EffectReceipt = receipt
             self.output_buffers: list[dict[str, PixelBuffer] | None] = output_buffers
-            # Assigned by _build_effect once the builder returns: the effect's
-            # listener closes over this entry, so the entry exists first.
+            # Both assigned by _build_effect once the builder returns: the
+            # effect's listener closes over this entry, so the entry exists
+            # first, and the receipt holds the built effect's live options.
             # Unset during the build is safe because effects announce verbs only
             # from update() (see EffectPixels), never while being built.
             self.effect: Effect
+            self.receipt: EffectReceipt
             # Verb → Resolved clip, owned by this running effect. Never written
             # back onto the effect's shared AudioPlaybackConfig declarations.
             self.clips: dict[EffectVerb, ResolvedClip] = {}
@@ -222,25 +223,29 @@ class EffectManager(EffectControls, EffectAdmin):
         name: str,
         options: dict[str, object],
     ) -> EffectManager._EffectEntry:
-        """Construct an Effect for the named effect, check its verb keys, and resolve its clips.
+        """Build the named effect from checked options, check its verb keys, and resolve its clips.
 
-        Every verb's clip is resolved now, not when the verb first fires, so
-        a misspelled clip on a rarely fired verb fails here too. Nothing is
+        The builder receives *options* checked against the effect's declared
+        **Effect options**, clamped and with defaults filled. Every verb's
+        clip is resolved now, not when the verb first fires, so a misspelled
+        clip on a rarely fired verb fails here too. Nothing is
         cached: each build resolves afresh against the active scene.
 
         Raises:
             RegistryError: the effect name, or one of the built effect's clip
                 names, does not resolve in the active scene namespace (see
                 ``ActiveSceneNamespace.resolve_effect`` and ``resolve_clip``).
+            EffectOptionError: an option is undeclared or of the wrong type,
+                or a required one is missing.
             VerbKeyError: a ``clips`` or ``patterns`` key is not a verb the
                 effect emits, or a ``clips`` key is ``EffectVerb.STOP``.
         """
         builder, pack_name, effect_name = self._namespace.resolve_effect(name)
-
-        receipt = EffectReceipt(self._next_id)
-        self._next_id += 1
-        receipt.brightness = _float_option(options, "brightness")
-        receipt.loudness = _float_option(options, "loudness")
+        qualified = pack_name + "." + effect_name
+        declarations = self._namespace.option_declarations(pack_name, effect_name)
+        options = check_options(qualified, declarations, options)
+        brightness = _float_option(options, "brightness")
+        loudness = _float_option(options, "loudness")
 
         resolution = _DEFAULT_RESOLUTION
         for i, output in enumerate(self._outputs):
@@ -248,17 +253,22 @@ class EffectManager(EffectControls, EffectAdmin):
             if matching_keys and output.min_resolution > resolution:
                 resolution = output.min_resolution
 
-        entry = EffectManager._EffectEntry(
-            tuple(scope_key_set), pack_name, effect_name, receipt, []
-        )
+        entry = EffectManager._EffectEntry(tuple(scope_key_set), pack_name, effect_name, [])
 
         def scoped_listener(verb: EffectVerb) -> None:
             self._emit(entry, verb, entry.keys)
 
-        config = EffectConfig(resolution=resolution, options=options, listeners=[scoped_listener])
+        config = EffectConfig(resolution, options, [scoped_listener])
         entry.effect = builder(effect_name, config)
 
-        qualified = pack_name + "." + effect_name
+        receipt = EffectReceipt(
+            self._next_id, LiveOptions(qualified, declarations, entry.effect.pixels)
+        )
+        self._next_id += 1
+        receipt.brightness = brightness
+        receipt.loudness = loudness
+        entry.receipt = receipt
+
         haptic = entry.effect.haptic
         audio = entry.effect.audio
         emitted = entry.effect.emitted_verbs()
@@ -411,7 +421,8 @@ class EffectManager(EffectControls, EffectAdmin):
         """Replace any running effect(s) in scope and start this one.
 
         The new effect is built before anything in scope is stopped, so a
-        name that fails to resolve raises with the scope left as it was.
+        name that fails to resolve, or options that fail their check, raise
+        with the scope left as it was.
         """
         scope_key_set = set(scope.keys)
         entry = self._build_effect(scope_key_set, name, options)

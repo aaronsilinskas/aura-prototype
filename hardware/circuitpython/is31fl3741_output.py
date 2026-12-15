@@ -14,8 +14,6 @@ if TYPE_CHECKING:
 
     from adafruit_is31fl3741.adafruit_rgbmatrixqt import Adafruit_RGBMatrixQT
 
-    from effects.effect import PixelBuffer
-
 IS31FL3741_COLS: Final = 13
 
 IS31FL3741_SCOPE_ROWS: Final = {
@@ -80,13 +78,13 @@ class IS31FL3741EffectOutput(MatrixEffectOutput):
         self._matrix = matrix
         self._offsets: array[int] = build_offset_table(self._rowmap, cols)
 
-    def _write_row(self, row: int, pixels: PixelBuffer) -> None:
+    def _write_row(self, row: int, colors: list[int]) -> None:
         offsets = self._offsets
         matrix = self._matrix
         base = row * self._cols * 3
         for x in range(self._cols):
             i = base + x * 3
-            color = pixels[x]
+            color = colors[x]
             matrix[offsets[i]] = (color >> 16) & 0xFF
             matrix[offsets[i + 1]] = (color >> 8) & 0xFF
             matrix[offsets[i + 2]] = color & 0xFF

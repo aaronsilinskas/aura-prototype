@@ -25,16 +25,22 @@ class ReloadHold:
 
 
 class ShotState:
-    """Ammo, shot-cooldown and reload tracking; ``reload`` is ``None`` when not reloading."""
+    """Ammo, shot-cooldown and reload tracking; ``reload`` is ``None`` when not reloading.
+
+    ``ammo_bar`` is the ``basic.progress`` ammo bar on ``Scope.Global.BUFF``
+    while it shows, and ``None`` once another ammo effect takes the scope.
+    """
 
     __slots__ = (
         "ammo",
+        "ammo_bar",
         "last_shot_at",
         "reload",
     )
 
     def __init__(self) -> None:
         self.ammo = 0
+        self.ammo_bar: EffectReceipt | None = None
         self.last_shot_at = float("-inf")
         self.reload: ReloadHold | None = None
 
@@ -45,7 +51,7 @@ class TagState:
     Receipts are typed nullable fields (``EffectReceipt | None``) rather than
     opaque ``GameState`` keys, so no runtime ``isinstance`` validation is
     needed to read them back. The Playing rule owns ``hitpoints_receipt``,
-    which the hit rule re-issues, and clears it and the shot receipts in its
+    whose ``progress`` the hit rule sets, and clears it and the shot receipts in its
     ``on_exit``.
     """
 
