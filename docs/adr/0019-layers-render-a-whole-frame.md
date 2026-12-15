@@ -10,6 +10,7 @@ Each pixel used to cost several Python calls: a layer sample, interpolation, a p
 - **Layers write colours straight into the pixel buffer.** This removes a list, but merges layer and palette, and layers are reused across palettes (one flame layer serves five elements).
 - **Each layer overrides only the method its Renderer calls (dropped on 2026-12-15, #1563).** The base `Layer` declared `fill` and `add_to` and both raised, so a layer given to a Renderer that called the other one failed only at render time, on the device, where type checking could not catch it.
 - **Separate fill-only and add-only bases, with each Renderer typed by the base it calls.** mypy would refuse a wrong pairing, but a layer that serves both kinds of Renderer needs both bases, and a layer is still written for one kind of Renderer. With a default `fill`, a new layer is written once and works everywhere.
+- **The default `fill` zeroes by slice assignment from a cached list of zeros (rejected on 2026-12-15, #1563).** On the board it zeroed 250 values in 11.8 µs against the loop's 496 µs, with no allocation per frame, but it keeps one list of zeros (about 4 bytes a pixel) for each distinct pixel count for the life of the process. The maintainer chose not to spend that memory, so the default `fill` zeroes with a plain loop.
 - **Layers fill a renderer-owned value list (chosen).** It keeps layers and palettes separate, allocates nothing per frame, and lets a layer touch only the pixels it changes, as a sparkle scatter does, which was the spike's largest gain.
 
 ## Consequences
