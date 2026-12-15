@@ -140,6 +140,32 @@ class ColorFillEffectBuilder(EffectBuilder):
         return Effect(name=name, pixels=_ColorFillPixels())
 
 
+class NonEmptyColorFillEffectBuilder(EffectBuilder):
+    """Builder like `ColorFillEffectBuilder` whose effect raises on a zero-length buffer.
+
+    Layers that spread a pattern over the buffer divide by its length, so a
+    test can use this to show a zero-length buffer never reaches ``render``.
+    """
+
+    def __init__(self, color: int) -> None:
+        self._color = color
+
+    def __call__(self, name: str, config: EffectConfig) -> Effect:
+        color = self._color
+
+        class _NonEmptyColorFillPixels(EffectPixels):
+            def update(self, elapsed: float) -> None:
+                pass
+
+            def render(self, buf: PixelBuffer) -> None:
+                if len(buf) == 0:
+                    raise ZeroDivisionError("render got a zero-length buffer")
+                for i in range(len(buf)):
+                    buf[i] = color
+
+        return Effect(name=name, pixels=_NonEmptyColorFillPixels())
+
+
 class UpdateCountFillEffectBuilder(EffectBuilder):
     """Builder whose effect fills its buffer with the number of updates it has had.
 
