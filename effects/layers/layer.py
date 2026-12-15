@@ -1,3 +1,21 @@
+_ZEROS: dict[int, tuple[slice, list[float]]] = {}
+"""A slice and a list of zeros per count, built the first time the count is zeroed.
+
+One entry stays per distinct count, which a device bounds to its scope keys' pixel counts.
+"""
+
+
+def zero_values(values: list[float], count: int) -> None:
+    """Zero ``values[:count]`` by slice assignment, leaving the list's length as it is.
+
+    Faster than a loop on the device; the cached slice and zeros mean a call allocates nothing.
+    """
+    zeros = _ZEROS.get(count)
+    if zeros is None:
+        zeros = _ZEROS[count] = (slice(0, count), [0.0] * count)
+    values[zeros[0]] = zeros[1]
+
+
 class Layer:
     """Base interface for effect layers (ADR-0019).
 
@@ -15,8 +33,7 @@ class Layer:
 
     def fill(self, values: list[float], count: int) -> None:
         """Write the frame's ``count`` intensities, in ``[0.0, 1.0]``, to ``values[:count]``."""
-        for i in range(count):
-            values[i] = 0.0
+        zero_values(values, count)
         self.add_to(values, count)
 
     def add_to(self, values: list[float], count: int) -> None:
