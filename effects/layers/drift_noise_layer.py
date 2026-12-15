@@ -47,3 +47,17 @@ class DriftNoiseLayer(Layer):
             start = buffer[left]
             weight = sample_index - left
             values[i] = (start + (buffer[(left + 1) % buf_count] - start) * weight) * amplitude
+
+    def add_to(self, values: list[float], count: int) -> None:
+        """Add the drift noise, as ``fill`` writes it, to each of ``count`` pixels."""
+        buf_count = self._buffer_count
+        buffer = self._buffer
+        offset = self._offset
+        amplitude = self._amplitude
+        inv_count = 1.0 / count
+        for i in range(count):
+            sample_index = ((i * inv_count) * buf_count + offset) % buf_count
+            left = int(sample_index)
+            start = buffer[left]
+            weight = sample_index - left
+            values[i] += (start + (buffer[(left + 1) % buf_count] - start) * weight) * amplitude

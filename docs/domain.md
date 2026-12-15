@@ -129,9 +129,9 @@ A map of where the major types live. Authoritative term meanings are in [`GLOSSA
 | `PixelBuffer` | `effects/effect.py` | List-backed in-memory pixel buffer of packed RGB values; its `raw` list is the engine's internal pixel seam |
 | `EffectVerb` | `effects/effect.py` | Key for an effect's clips and patterns; the engine owns `START`/`STOP`, and each effect declares its own custom verbs |
 | `Effect` | `effects/effect.py` | The **Effect**; builders return plain instances |
-| `Layer` | `effects/layers/layer.py` | Base class of every **Layer**: `fill` overwrites a frame of values, `add_to` adds to one |
+| `Layer` | `effects/layers/layer.py` | Base class of every **Layer**: each layer implements `add_to`, which adds to a frame of values; the default `fill` zeroes the frame, then adds |
 | `BoltLayer` / `BreezeLayer` | `effects/layers/bolt_layer.py`, `effects/layers/breeze_layer.py` | Lightning's bolt and air's breeze, generic layers kept in `effects.layers` so they compile native |
-| `ScrollableLayer` | `effects/layers/layer.py` | A `Layer` that can also fill a frame with its positions shifted, which `ScrollLayer` needs (`FlameLayer`, `ShapeLayer`) |
+| `ScrollableLayer` | `effects/layers/layer.py` | A `Layer` that can also fill or add to a frame with its positions shifted, which `ScrollLayer` needs (`FlameLayer`, `ShapeLayer`) |
 | `Scroll` | `effects/layers/scroll.py` | Base class of the position scroll helpers; `ScrollLayer` reads its `offset` once a frame |
 | `LayerRenderer` | `effects/layers/renderer.py` | Single-layer `Effect`: the layer fills the renderer's value list, which its palette maps to colors |
 | `AddColorsRenderer` | `effects/layers/add_colors_renderer.py` | Composites layers by summing packed RGB colors: each layer fills the renderer's value list, which its own palette adds to the frame |
@@ -277,7 +277,7 @@ Rules an agent must not break, in every package, `scripts/` included.
 - **One scan** — only the **PackCatalog** scans packs, scenes and sounds, and nothing re-checks a scene's declarations at load time (`engine/pack_catalog.py`)
 - **One boot** — the **Scene boot** is the only boot, for the device, tests and examples; no call site sequences its steps (`app/scene_composition.py`)
 - **Only engine code reaches a `PixelBuffer`'s raw list** — the merge (`engine/effects/merge.py`), the Renderers in `effects.layers` and the pixel outputs (`hardware/`) read and write `PixelBuffer.raw` to skip a call per pixel; pack code uses the item methods, which `packs/tests/test_raw_pixel_seam.py` enforces (`effects/effect.py`, ADR-0019)
-- **A Layer renders a whole frame, into a list its Renderer owns** — a Renderer sizes its float list to the buffer's capacity once and reuses it every frame, so a frame allocates nothing; it may render once per scope key in a frame, at different counts, and the layer fills only the count it is given. No layer has a per-pixel `sample`, and the base `Layer` has no per-pixel fallback (`effects/layers/`, ADR-0019)
+- **A Layer renders a whole frame, into a list its Renderer owns** — a Renderer sizes its float list to the buffer's capacity once and reuses it every frame, so a frame allocates nothing; it may render once per scope key in a frame, at different counts, and the layer fills only the count it is given. Every layer implements `add_to`, so every layer works with every Renderer; a layer overrides the default `fill` only as a measured fast path. No layer has a per-pixel `sample`, and the base `Layer` has no per-pixel fallback (`effects/layers/`, ADR-0019)
 - **The frame-rate sweep restores `aura-device.json`** — it resizes the device's config per run and always puts the original back (`scripts/frame_rate_sweep.py`)
 - **A Deploy plan is decided once** — carrying it out never re-checks a flag or re-decides what the plan holds (`scripts/deploy.py`)
 
