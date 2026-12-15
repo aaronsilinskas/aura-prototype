@@ -511,7 +511,8 @@ class EffectManager(EffectControls, EffectAdmin):
                     strategy.prepare_buffers(bufs)
                     key_pixels = frame_pixels[key]
                     for j, buf in enumerate(bufs):
-                        key_pixels[j].render(buf)
+                        if len(buf):
+                            key_pixels[j].render(buf)
                     composed = strategy.merge(bufs, frame_receipts[key])
                     output.update_pixels(key, composed)
             output.flush()

@@ -325,6 +325,32 @@ def test_add_effect_layers_split_two_effects_side_by_side_in_one_buffer(pack_tre
     assert list(composed) == [0xFF0000] * 5 + [0x0000FF] * 5
 
 
+def test_split_with_more_layered_effects_than_pixels_renders_the_effects_that_got_pixels(
+    pack_tree,
+) -> None:
+    def fill(color: str) -> str:
+        return (
+            "from engine.tests.effects.helpers import NonEmptyColorFillEffectBuilder\n"
+            f"BUILD = NonEmptyColorFillEffectBuilder({color})\n"
+        )
+
+    registry = pack_tree.scan(
+        effect_packs={
+            "color": {"red": fill("0xFF0000"), "blue": fill("0x0000FF"), "green": fill("0x00FF00")}
+        }
+    ).effect_registry
+    output = SpyEffectOutput(min_resolution=2, scopes=[Scope.PERSONAL])
+    manager = _make_manager(registry=registry, outputs=[output])
+
+    manager.add_effect(Scope.PERSONAL, "color.red", {})
+    manager.add_effect(Scope.PERSONAL, "color.blue", {})
+    manager.add_effect(Scope.PERSONAL, "color.green", {})
+    manager.update(_make_timer())
+
+    _, composed = output.update_pixels_calls[0]
+    assert list(composed) == [0xFF0000, 0x0000FF]
+
+
 def test_render_runs_after_merge_strategy_sizes_the_buffer(pack_tree) -> None:
     registry = pack_tree.scan(
         effect_packs={
