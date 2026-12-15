@@ -26,9 +26,6 @@ class ShapeLayer(ScrollableLayer):
             v = shape((i * inv_count + offset) % 1.0)
             values[i] = v if v <= 1.0 else 1.0
 
-    def add_to(self, values: list[float], count: int) -> None:
-        self.add_to_scrolled(values, count, 0.0)
-
     def add_to_scrolled(self, values: list[float], count: int, offset: float) -> None:
         shape = self._shape
         inv_count = 1.0 / count

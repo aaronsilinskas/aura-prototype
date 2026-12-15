@@ -36,6 +36,10 @@ class ScrollableLayer(Layer):
         """
         raise NotImplementedError
 
+    def add_to(self, values: list[float], count: int) -> None:
+        """Add as ``add_to_scrolled`` does with no offset."""
+        self.add_to_scrolled(values, count, 0.0)
+
     def add_to_scrolled(self, values: list[float], count: int, offset: float) -> None:
         """Add as ``add_to`` does, with pixel ``i`` at ``(i / count + offset) % 1.0``."""
         raise NotImplementedError

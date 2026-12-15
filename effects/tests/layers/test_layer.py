@@ -66,6 +66,25 @@ def test_layer_default_fill_allocates_nothing_per_frame() -> None:
     assert steady_frame_peak_bytes(renderer, PixelBuffer(1000)) < 1024
 
 
+class _ScrolledRampLayer(ScrollableLayer):
+    """ScrollableLayer that adds each pixel's scrolled position and has only ``add_to_scrolled``."""
+
+    def update(self, elapsed: float) -> None:
+        pass
+
+    def add_to_scrolled(self, values: list[float], count: int, offset: float) -> None:
+        for i in range(count):
+            values[i] += (i / count + offset) % 1.0
+
+
+def test_scrollable_layer_default_add_to_adds_the_frame_unscrolled() -> None:
+    values = [1.0] * 5
+
+    _ScrolledRampLayer().add_to(values, 4)
+
+    assert values == [1.0, 1.25, 1.5, 1.75, 1.0]
+
+
 def _flame() -> Layer:
     return FlameLayer(spark_count=4, heat_rate=3.0, extra_cool_rate=0.5, resolution=30, spread=0.3)
 
