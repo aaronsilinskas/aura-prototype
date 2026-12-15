@@ -1,8 +1,7 @@
-import tracemalloc
-
 from effects.effect import PixelBuffer
 from effects.layers.progress_layer import ProgressLayer
 from effects.layers.progress_renderer import ProgressRenderer
+from effects.tests.layers.frame_memory import steady_frame_peak_bytes
 
 
 def _render(progress: float, color: int, pixel_count: int = 10) -> list[int]:
@@ -52,15 +51,5 @@ def test_progress_renderer_steady_state_render_allocates_nothing_per_frame() -> 
     # A per-frame list of 1000 entries would cost over 8 KB; the transient
     # ints of the colour arithmetic stay far below 1 KB.
     renderer = ProgressRenderer(ProgressLayer(0.5005), 0xFF8040)
-    output = PixelBuffer(1000)
-    renderer.render(output)
 
-    tracemalloc.start()
-    try:
-        baseline, _ = tracemalloc.get_traced_memory()
-        renderer.render(output)
-        _, peak = tracemalloc.get_traced_memory()
-    finally:
-        tracemalloc.stop()
-
-    assert peak - baseline < 1024
+    assert steady_frame_peak_bytes(renderer, PixelBuffer(1000)) < 1024

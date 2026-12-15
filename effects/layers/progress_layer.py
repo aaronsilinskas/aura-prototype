@@ -4,7 +4,7 @@ from effects.layers.layer import Layer
 class ProgressLayer(Layer):
     """A color-agnostic linear progress bar expressed as per-pixel lit fractions.
 
-    Stateless: ``update`` is a no-op. ``fill`` writes each pixel's lit
+    Stateless: ``update`` is a no-op. ``add_to`` adds each pixel's lit
     fraction: ``1.0`` for fully-covered pixels, ``0.0`` for uncovered ones, and
     a partial value for the single boundary pixel (the anti-aliased edge of the
     bar). The lit fraction of pixel ``i`` is ``clamp(progress * count - i,
@@ -28,17 +28,6 @@ class ProgressLayer(Layer):
 
     def update(self, elapsed: float) -> None:
         """No-op — the progress bar is stateless."""
-
-    def fill(self, values: list[float], count: int) -> None:
-        lit = self._progress * count
-        for i in range(count):
-            f = lit - i
-            if f <= 0.0:
-                values[i] = 0.0
-            elif f >= 1.0:
-                values[i] = 1.0
-            else:
-                values[i] = f
 
     def add_to(self, values: list[float], count: int) -> None:
         lit = self._progress * count

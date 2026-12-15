@@ -17,17 +17,17 @@ Each pixel used to cost several Python calls: a layer sample, interpolation, a p
 - A renderer can be asked for several pixel counts in one frame (one per scope key), so a layer fills to the count it is given.
 - Layers that are generic belong in `effects.layers`, which ships as native code; pack code stays bytecode.
 - The engine's effect API has no version. A pack on a card that subclasses `Layer` or a Renderer must match the firmware's engine; in-repo packs change in the same PRs as the engine.
-- The default `fill` costs a zero pass and one extra call per frame. A layer keeps its own `fill` only where that saves at least 2% of a whole frame at 250 pixels, and a test checks that each layer's `fill` equals zeroing and then `add_to`. On the board (2026-12-15, #1563), at 250 pixels, the frame is fire's for `FlameLayer` and time's for the others (`ProgressLayer` and `PulseLayer` are in no swept effect, so time's frame stands in):
+- The default `fill` costs a zero pass and one extra call per frame. It zeroes by one slice assignment from a cached slice and list of zeros per count (`zero_values`, which `AddSamplesRenderer` uses too): on the board, 12 µs for 250 values against 496 µs for a loop, with nothing allocated. A layer keeps its own `fill` only where that saves at least 2% of a whole frame at 250 pixels, and a test checks that each layer's `fill` equals zeroing and then `add_to`. On the board (2026-12-15, #1563), at 250 pixels, the frame is fire's for `FlameLayer` and time's for the others (`ProgressLayer` and `PulseLayer` are in no swept effect, so time's frame stands in):
 
   | Layer | Own `fill` (µs) | Default `fill` (µs) | Saving, % of frame | Own `fill` |
   |---|---:|---:|---:|---|
-  | `FlameLayer` | 4842 | 6183 | 6.3 | kept |
-  | `ShapeLayer` | 4506 | 6425 | 7.8 | kept |
-  | `ScrollLayer` (time's ticker) | 4538 | 6355 | 7.4 | kept |
-  | `PulseLayer` | 493 | 1520 | 4.2 | kept |
-  | `ProgressLayer` | 1178 | 1808 | 2.6 | kept |
-  | `DriftNoiseLayer` | 5462 | 5582 | 0.5 (4.0 in time's sweep) | kept |
+  | `FlameLayer` | 4994 | 5890 | 4.2 | kept |
+  | `ShapeLayer` | 5135 | 5755 | 2.5 | kept |
+  | `ScrollLayer` (time's ticker) | 4852 | 5438 | 2.4 | kept |
+  | `PulseLayer` | 493 | 1062 | 2.3 | kept |
+  | `DriftNoiseLayer` | 5233 | 5249 | 0.1 (2.5 in time's sweep) | kept |
+  | `ProgressLayer` | 1176 | 1353 | 0.7 | removed |
 
-  The table times each call alone, outside a running scene. Without its own `fill`, `DriftNoiseLayer` made the time effect 4.0% slower at 250 pixels in the frame-rate sweep, so a layer's own `fill` is removed only when the sweep agrees.
+  The table times each call alone, outside a running scene. Without its own `fill`, `DriftNoiseLayer` made the time effect 2.5% slower at 250 pixels in the frame-rate sweep, so a layer's own `fill` is removed only when the sweep agrees, where the sweep plays the layer.
 - `ScrollableLayer`'s default `add_to` calls `add_to_scrolled` with no offset, which `ShapeLayer` uses (0.2% of a frame slower than its own `add_to`). `FlameLayer` keeps its own `add_to`: `add_to_scrolled` with no offset was 395 µs slower at 250 pixels, 1.8% of fire's frame.
 - Brightness at 1.0 skips scaling; below 1.0 it scales each channel with an integer multiply and shift.
