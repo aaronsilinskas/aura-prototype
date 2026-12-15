@@ -39,3 +39,12 @@ class ProgressLayer(Layer):
                 values[i] = 1.0
             else:
                 values[i] = f
+
+    def add_to(self, values: list[float], count: int) -> None:
+        lit = self._progress * count
+        for i in range(count):
+            f = lit - i
+            if f >= 1.0:
+                values[i] += 1.0
+            elif f > 0.0:
+                values[i] += f

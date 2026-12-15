@@ -96,12 +96,6 @@ class SparkleLayer(Layer):
             intensity[i] = v
             phase[i] = p
 
-    def fill(self, values: list[float], count: int) -> None:
-        """Write each lit sparkle, with a one-pixel linear falloff, to ``values[:count]``."""
-        for i in range(count):
-            values[i] = 0.0
-        self.add_to(values, count)
-
     def add_to(self, values: list[float], count: int) -> None:
         """Add each lit sparkle to the pixels within one pixel of it, in slot order.
 

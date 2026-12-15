@@ -117,6 +117,19 @@ class FlameLayer(ScrollableLayer):
             value = start + (flame_buffer[right] - start) * (flame_offset % 1.0)
             values[i] = value if value <= 1.0 else 1.0
 
+    def add_to(self, values: list[float], count: int) -> None:
+        """Add the heat, as ``fill`` writes it, to each of ``count`` pixels."""
+        flame_count = self._flame_count
+        flame_buffer = self._flame_buffer
+        inv_count = 1.0 / count
+        for i in range(count):
+            flame_offset = (i * inv_count) * flame_count
+            left = int(flame_offset) % flame_count
+            right = (left + 1) % flame_count
+            start = flame_buffer[left]
+            value = start + (flame_buffer[right] - start) * (flame_offset % 1.0)
+            values[i] += value if value <= 1.0 else 1.0
+
     def fill_scrolled(self, values: list[float], count: int, offset: float) -> None:
         """Write the heat as ``fill`` does, with each pixel's position scrolled by ``offset``."""
         flame_count = self._flame_count
@@ -129,3 +142,16 @@ class FlameLayer(ScrollableLayer):
             start = flame_buffer[left]
             value = start + (flame_buffer[right] - start) * (flame_offset % 1.0)
             values[i] = value if value <= 1.0 else 1.0
+
+    def add_to_scrolled(self, values: list[float], count: int, offset: float) -> None:
+        """Add the heat as ``add_to`` does, with each pixel's position scrolled by ``offset``."""
+        flame_count = self._flame_count
+        flame_buffer = self._flame_buffer
+        inv_count = 1.0 / count
+        for i in range(count):
+            flame_offset = ((i * inv_count + offset) % 1.0) * flame_count
+            left = int(flame_offset) % flame_count
+            right = (left + 1) % flame_count
+            start = flame_buffer[left]
+            value = start + (flame_buffer[right] - start) * (flame_offset % 1.0)
+            values[i] += value if value <= 1.0 else 1.0

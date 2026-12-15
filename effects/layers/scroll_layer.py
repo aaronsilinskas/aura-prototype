@@ -17,3 +17,6 @@ class ScrollLayer(Layer):
 
     def fill(self, values: list[float], count: int) -> None:
         self._layer.fill_scrolled(values, count, self._scroll.offset)
+
+    def add_to(self, values: list[float], count: int) -> None:
+        self._layer.add_to_scrolled(values, count, self._scroll.offset)
