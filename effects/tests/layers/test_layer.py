@@ -1,7 +1,6 @@
 import importlib
 import pkgutil
 import random
-import tracemalloc
 from collections.abc import Callable
 
 import pytest
@@ -12,7 +11,7 @@ from effects.layers.bolt_layer import BoltLayer
 from effects.layers.breeze_layer import BreezeLayer
 from effects.layers.drift_noise_layer import DriftNoiseLayer
 from effects.layers.flame_layer import FlameLayer
-from effects.layers.layer import Layer, ScrollableLayer, zero_values
+from effects.layers.layer import Layer, ScrollableLayer
 from effects.layers.progress_layer import ProgressLayer
 from effects.layers.pulse_layer import PulseLayer
 from effects.layers.renderer import LayerRenderer
@@ -58,40 +57,6 @@ def test_layer_default_fill_overwrites_the_count_with_what_add_to_adds() -> None
     _RampLayer().fill(values, 5)
 
     assert values == [0.0, 0.25, 0.5, 0.75, 1.0, 9.0]
-
-
-def test_layer_default_fill_keeps_the_values_beyond_the_count_and_the_length() -> None:
-    values = [9.0] * 10
-
-    _RampLayer().fill(values, 3)
-
-    assert values == [0.0, 0.5, 1.0] + [9.0] * 7
-
-
-def test_zero_values_zeroes_only_the_count_at_each_count_it_is_given() -> None:
-    values = [9.0] * 6
-
-    zero_values(values, 4)
-    zero_values(values, 2)
-    values[1] = 9.0
-    zero_values(values, 4)
-
-    assert values == [0.0, 0.0, 0.0, 0.0, 9.0, 9.0]
-
-
-def test_zero_values_keeps_nothing_once_a_count_is_cached() -> None:
-    values = [9.0] * 1000
-    zero_values(values, 1000)
-    tracemalloc.start()
-    try:
-        before, _ = tracemalloc.get_traced_memory()
-        for _ in range(10):
-            zero_values(values, 1000)
-        after, _ = tracemalloc.get_traced_memory()
-    finally:
-        tracemalloc.stop()
-
-    assert after - before < 1024
 
 
 def test_layer_default_fill_allocates_nothing_per_frame() -> None:

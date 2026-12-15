@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from effects.effect import EffectPixels, PixelBuffer
-from effects.layers.layer import zero_values
 
 TYPE_CHECKING = False
 
@@ -36,7 +35,8 @@ class AddSamplesRenderer(EffectPixels):
         values = self._values
         if len(values) < count:
             values = self._values = [0.0] * output.capacity
-        zero_values(values, count)
+        for i in range(count):
+            values[i] = 0.0
         for layer in self._layers:
             layer.add_to(values, count)
         self._palette.paint(values, count, output.raw)
