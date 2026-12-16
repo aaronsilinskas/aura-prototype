@@ -88,7 +88,7 @@ class PersistedScene:
             if persisted is None:
                 raise ValueError(
                     "no boot scene: neither a Persisted scene (aura-state.json) nor a flash "
-                    + "'default_scene' (aura-boot.json) is set"
+                    + f"{DEFAULT_SCENE_KEY!r} (aura-boot.json) is set"
                 )
             return None, persisted
         return persisted, default
