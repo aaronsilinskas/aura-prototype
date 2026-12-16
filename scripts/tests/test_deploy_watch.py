@@ -502,7 +502,7 @@ def session(
     out: io.StringIO | None = None,
     reopen: Callable[[str, int], "Serial"] | None = None,
 ) -> int:
-    """Run a session over *fake* with short timeouts; *reopen* fails the test unless given."""
+    """Run a session over ``fake`` with short timeouts; ``reopen`` fails the test unless given."""
 
     def no_reopen(port: str, baud: int) -> "Serial":
         raise AssertionError("the session reopened the port")
@@ -540,7 +540,18 @@ def test_session_sends_ctrl_d_after_the_deploy_and_the_input_reset() -> None:
     assert events == ["deploy", "reset input", _CTRL_D]
 
 
-def test_session_without_the_soft_reboot_banner_returns_3(capsys) -> None:
+class CtrlDFailingSerial(FakeSerial):
+    def write(self, data: bytes) -> int:
+        raise serial.SerialException("device disconnected")
+
+
+def test_session_continues_when_sending_ctrl_d_fails() -> None:
+    fake = CtrlDFailingSerial(b"soft reboot\n", b"STOP\n")
+
+    assert session(fake) == 0
+
+
+def test_session_without_the_soft_reboot_banner_returns_3_and_prints_the_error_line(capsys) -> None:
     fake = FakeSerial(b"no banner here\n")
 
     rc = session(fake)
@@ -576,3 +587,9 @@ def test_session_reopens_the_port_after_a_read_error_before_the_banner_and_conti
 
     assert rc == 0
     assert reopened == [("/dev/fake", 115200)]
+
+
+def test_session_that_times_out_without_a_stop_marker_returns_0() -> None:
+    fake = FakeSerial(b"soft reboot\n", b"still running\n")
+
+    assert session(fake, until=None, seconds=0.05) == 0

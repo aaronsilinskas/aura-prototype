@@ -340,11 +340,13 @@ def run_session(
 ) -> int:
     """Deploy, reload the device, wait for its banner, then watch; return the exit code.
 
+    A non-zero code from ``deploy`` is returned before anything is written to the
+    port. A banner missing after ``reboot_timeout`` seconds returns 3. A failed read
+    reopens the port through ``reopen``.
+
     Args:
-        handle: The open Console channel port; a failed read reopens it through *reopen*.
-        deploy: Runs the deploy and returns its exit code; a non-zero code ends the
-            session with that code before anything is written to the port.
-        reboot_timeout: Seconds to wait for the soft-reboot banner before returning 3.
+        handle: The open Console channel port.
+        deploy: Runs the deploy and returns its exit code.
         out: Receives only the device lines after the banner.
     """
     rc = deploy()
