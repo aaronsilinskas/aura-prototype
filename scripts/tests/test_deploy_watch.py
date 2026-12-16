@@ -1,5 +1,5 @@
 """Tests for deploy_watch: watch_stream, discard_until, exit codes, SplitWriter,
-reading serial lines, the CLI's deploy step, and the session.
+reading serial lines, the CLI's deploy step, and ``deploy_and_capture``.
 """
 
 import io
@@ -17,12 +17,12 @@ from scripts.deploy import CompiledBuild, DeployError, DeployPlan, SourceBuild
 from scripts.deploy_watch import (
     SplitWriter,
     WatchReason,
+    deploy_and_capture,
     discard_until,
     exit_code_for,
     iter_serial_lines,
     parse_args,
     run_deploy,
-    run_session,
     watch_stream,
 )
 from scripts.host_serial import SerialHandle
@@ -428,8 +428,8 @@ def test_deploy_watch_runs_as_a_script_file_outside_the_repo_root(tmp_path: Path
 class FakeSerial:
     """A serial port whose reads return *reads* in order: bytes, or an exception to raise.
 
-    Records each input reset and write in ``events``, which a session test may share
-    with its deploy to check the order of the session's steps.
+    Records each input reset and write in ``events``, which a ``deploy_and_capture`` test
+    may share with its deploy to check the order of its steps.
     """
 
     def __init__(self, *reads: bytes | Exception, events: list[str] | None = None) -> None:
@@ -493,7 +493,7 @@ def test_iter_serial_lines_yields_the_reconnect_marker_once_after_a_failed_read(
 _CTRL_D = "write b'\\x04'"
 
 
-def session(
+def capture(
     fake: FakeSerial,
     *,
     deploy: Callable[[], int] = lambda: 0,
@@ -502,12 +502,15 @@ def session(
     out: io.StringIO | None = None,
     reopen: Callable[[str, int], "Serial"] | None = None,
 ) -> int:
-    """Run a session over ``fake`` with short timeouts; ``reopen`` fails the test unless given."""
+    """Run ``deploy_and_capture`` over ``fake`` with short timeouts.
+
+    ``reopen`` fails the test unless given.
+    """
 
     def no_reopen(port: str, baud: int) -> "Serial":
-        raise AssertionError("the session reopened the port")
+        raise AssertionError("deploy_and_capture reopened the port")
 
-    return run_session(
+    return deploy_and_capture(
         SerialHandle(as_serial(fake), "/dev/fake", 115200),
         deploy,
         until=until,
@@ -518,16 +521,16 @@ def session(
     )
 
 
-def test_session_with_a_failed_deploy_returns_its_code_and_writes_nothing_to_the_port() -> None:
+def test_deploy_and_capture_returns_a_failed_deploys_code_before_writing_to_the_port() -> None:
     fake = FakeSerial(b"soft reboot\n", b"STOP\n")
 
-    rc = session(fake, deploy=lambda: 1)
+    rc = capture(fake, deploy=lambda: 1)
 
     assert rc == 1
     assert fake.events == []
 
 
-def test_session_sends_ctrl_d_after_the_deploy_and_the_input_reset() -> None:
+def test_deploy_and_capture_sends_ctrl_d_after_the_deploy_and_the_input_reset() -> None:
     events: list[str] = []
     fake = FakeSerial(b"soft reboot\n", b"STOP\n", events=events)
 
@@ -535,7 +538,7 @@ def test_session_sends_ctrl_d_after_the_deploy_and_the_input_reset() -> None:
         events.append("deploy")
         return 0
 
-    session(fake, deploy=deploy)
+    capture(fake, deploy=deploy)
 
     assert events == ["deploy", "reset input", _CTRL_D]
 
@@ -545,66 +548,68 @@ class CtrlDFailingSerial(FakeSerial):
         raise serial.SerialException("device disconnected")
 
 
-def test_session_continues_when_sending_ctrl_d_fails() -> None:
+def test_deploy_and_capture_continues_when_sending_ctrl_d_fails() -> None:
     fake = CtrlDFailingSerial(b"soft reboot\n", b"STOP\n")
 
-    assert session(fake) == 0
+    assert capture(fake) == 0
 
 
-def test_session_without_the_soft_reboot_banner_returns_3_and_prints_the_error_line(capsys) -> None:
+def test_deploy_and_capture_without_the_banner_returns_3_and_prints_the_error_line(
+    capsys,
+) -> None:
     fake = FakeSerial(b"no banner here\n")
 
-    rc = session(fake)
+    rc = capture(fake)
 
     assert rc == 3
     assert capsys.readouterr().err.startswith("Error: soft-reboot banner not seen within 0.2s.")
 
 
-def test_session_watches_from_the_banner_to_the_stop_marker_and_returns_0() -> None:
+def test_deploy_and_capture_watches_from_the_banner_to_the_stop_marker_and_returns_0() -> None:
     out = io.StringIO()
     fake = FakeSerial(b"soft reboot\n", b"booting\n", b"STOP\n", b"after\n")
 
-    rc = session(fake, out=out)
+    rc = capture(fake, out=out)
 
     assert rc == 0
     assert out.getvalue() == "booting\nSTOP\n"
 
 
-def test_session_echoes_a_line_that_arrives_in_the_same_read_as_the_banner() -> None:
+def test_deploy_and_capture_echoes_a_line_that_arrives_in_the_same_read_as_the_banner() -> None:
     out = io.StringIO()
     fake = FakeSerial(b"soft reboot\nbooting\n", b"STOP\n")
 
-    session(fake, out=out)
+    capture(fake, out=out)
 
     assert out.getvalue() == "booting\nSTOP\n"
 
 
-def test_session_matches_a_stop_marker_that_arrives_in_the_same_read_as_the_banner() -> None:
+def test_deploy_and_capture_matches_a_stop_marker_in_the_same_read_as_the_banner() -> None:
     fake = FakeSerial(b"soft reboot\nSTOP\n")
 
-    assert session(fake) == 0
+    assert capture(fake) == 0
 
 
-def test_session_that_times_out_before_the_stop_marker_returns_2() -> None:
+def test_deploy_and_capture_that_times_out_before_the_stop_marker_returns_2() -> None:
     fake = FakeSerial(b"soft reboot\n", b"still running\n")
 
-    assert session(fake, seconds=0.05) == 2
+    assert capture(fake, seconds=0.05) == 2
 
 
-def test_session_reopens_the_port_after_a_read_error_before_the_banner_and_continues() -> None:
+def test_deploy_and_capture_reopens_after_a_read_error_before_the_banner_and_continues() -> None:
     reopened: list[tuple[str, int]] = []
 
     def reopen(port: str, baud: int) -> "Serial":
         reopened.append((port, baud))
         return as_serial(FakeSerial(b"STOP\n"))
 
-    rc = session(FakeSerial(serial.SerialException("device disconnected")), reopen=reopen)
+    rc = capture(FakeSerial(serial.SerialException("device disconnected")), reopen=reopen)
 
     assert rc == 0
     assert reopened == [("/dev/fake", 115200)]
 
 
-def test_session_that_times_out_without_a_stop_marker_returns_0() -> None:
+def test_deploy_and_capture_that_times_out_without_a_stop_marker_returns_0() -> None:
     fake = FakeSerial(b"soft reboot\n", b"still running\n")
 
-    assert session(fake, until=None, seconds=0.05) == 0
+    assert capture(fake, until=None, seconds=0.05) == 0

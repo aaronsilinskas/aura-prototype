@@ -45,8 +45,8 @@ class SerialHandle:
     port?") even though the device never actually leaves the USB bus --
     reopening the same port immediately afterwards succeeds and the stream
     resumes normally. ``iter_serial_lines`` swaps ``.ser`` out in place when
-    this happens, so both the pre-banner and post-banner reads of a
-    deploy-watch session observe the reconnected handle.
+    this happens, so both the pre-banner and post-banner reads of one
+    ``deploy_and_capture`` call observe the reconnected handle.
     """
 
     __slots__ = ("baud", "port", "ser")
