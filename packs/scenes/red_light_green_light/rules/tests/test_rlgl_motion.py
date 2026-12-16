@@ -1,6 +1,7 @@
 """Tests for the RLGL motion helpers: ``linear_magnitude``, ``low_pass``, the
-tuned threshold constants, ``RlglMotion`` (gravity tracking, the per-phase
-resets, EMA smoothing) and the ``rlgl_motion`` get-or-create accessor.
+tuned threshold constants, ``moves_on_green``, ``RlglMotion`` (gravity
+tracking, the per-phase resets, EMA smoothing) and the ``rlgl_motion``
+get-or-create accessor.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from packs.scenes.red_light_green_light.rules.helpers.rlgl_motion import (
     RlglMotion,
     linear_magnitude,
     low_pass,
+    moves_on_green,
     rlgl_motion,
 )
 
@@ -82,6 +84,14 @@ def test_red_threshold_is_stricter_than_green_move_threshold():
 def test_green_min_threshold_is_tuned_to_two():
     """Lock the hand-tuned Green threshold so a change to it is deliberate."""
     assert pytest.approx(2.0) == GREEN_MIN_MOTION_THRESHOLD
+
+
+def test_motion_exactly_at_the_green_move_threshold_counts_as_still():
+    assert not moves_on_green(GREEN_MIN_MOTION_THRESHOLD)
+
+
+def test_motion_above_the_green_move_threshold_counts_as_moving():
+    assert moves_on_green(GREEN_MIN_MOTION_THRESHOLD + 0.01)
 
 
 def test_first_update_seeds_gravity_and_reports_no_motion():

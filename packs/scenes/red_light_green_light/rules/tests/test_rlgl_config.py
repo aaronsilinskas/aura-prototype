@@ -1,6 +1,6 @@
-"""Tests for ``RlglConfig`` -- the level-scaled warning pulse duration, the cross-Setting check
-(gravity tracking slower than motion smoothing), and the ``rlgl_config``
-get-or-create accessor.
+"""Tests for ``RlglConfig`` -- the level-scaled warning pulse duration, the
+Setting range checks, the cross-Setting check (gravity tracking slower than
+motion smoothing), and the ``rlgl_config`` get-or-create accessor.
 
 ``packs/tests/test_scene_configs.py`` checks that each Setting lands in its field.
 """
@@ -48,6 +48,28 @@ def test_rejects_gravity_beta_not_below_motion_smoothing(gravity_beta):
     settings = _settings(motion_smoothing=0.3, gravity_beta=gravity_beta)
 
     expected = rf"gravity_beta \({gravity_beta}\) must be below motion_smoothing \(0\.3\)"
+    with pytest.raises(ValueError, match=expected):
+        RlglConfig(settings)
+
+
+@pytest.mark.parametrize("motion_smoothing", [0.0, 1.5])
+def test_rejects_motion_smoothing_not_above_zero_and_at_most_one(motion_smoothing):
+    settings = _settings(motion_smoothing=motion_smoothing, gravity_beta=0.05)
+
+    expected = rf"motion_smoothing \({motion_smoothing}\) must be above 0 and at most 1"
+    with pytest.raises(ValueError, match=expected):
+        RlglConfig(settings)
+
+
+def test_accepts_motion_smoothing_of_one():
+    RlglConfig(_settings(motion_smoothing=1.0))
+
+
+@pytest.mark.parametrize("gravity_beta", [0.0, -0.1])
+def test_rejects_gravity_beta_not_above_zero(gravity_beta):
+    settings = _settings(gravity_beta=gravity_beta)
+
+    expected = rf"gravity_beta \({gravity_beta}\) must be above 0"
     with pytest.raises(ValueError, match=expected):
         RlglConfig(settings)
 

@@ -30,6 +30,10 @@ GREEN_MIN_MOTION_THRESHOLD: Final = 2.0
 """Player must exceed this magnitude (m/s²) to count as moving on Green Light."""
 
 
+def moves_on_green(ema: float) -> bool:
+    return ema > GREEN_MIN_MOTION_THRESHOLD
+
+
 def low_pass(previous: float, sample: float, factor: float) -> float:
     """Ease ``previous`` toward ``sample`` by ``factor`` (a one-pole low-pass / EMA).
 
