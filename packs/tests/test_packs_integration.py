@@ -108,15 +108,10 @@ def test_red_light_green_light_scene_local_warning_sting_effect_has_pixels(
 
 
 @pytest.mark.parametrize(
-    ("effect_name", "color", "music"),
-    [
-        ("scene.red_light", 0xFF0000, "scene.red_light_music_start"),
-        ("scene.green_light", 0x00FF00, "scene.green_light_music_start"),
-    ],
+    ("effect_name", "color"),
+    [("scene.red_light", 0xFF0000), ("scene.green_light", 0x00FF00)],
 )
-def test_each_rlgl_light_effect_shows_its_color_and_loops_its_music(
-    effect_name: str, color: int, music: str
-) -> None:
+def test_each_rlgl_light_effect_shows_its_solid_color(effect_name: str, color: int) -> None:
     effect = build_declared(effect_name, scene="red_light_green_light", resolution=4)
 
     assert effect.pixels is not None
@@ -124,6 +119,18 @@ def test_each_rlgl_light_effect_shows_its_color_and_loops_its_music(
     pixels = PixelBuffer(4)
     effect.pixels.render(pixels)
     assert list(pixels) == [color] * 4
+
+
+@pytest.mark.parametrize(
+    ("effect_name", "music"),
+    [
+        ("scene.red_light", "scene.red_light_music_start"),
+        ("scene.green_light", "scene.green_light_music_start"),
+    ],
+)
+def test_each_rlgl_light_effect_loops_its_music_from_start(effect_name: str, music: str) -> None:
+    effect = build_declared(effect_name, scene="red_light_green_light")
+
     assert effect.audio is not None
     clip = effect.audio.clips[EffectVerb.START]
     assert (clip.name, clip.loop) == (music, True)
