@@ -179,7 +179,8 @@ def iter_serial_lines(
 ) -> Iterator[str | None]:
     """Yield text lines from *handle*, or ``None`` when no data is available.
 
-    Runs indefinitely; the caller (``watch_stream``) controls termination.
+    Runs indefinitely; its consumers (``discard_until``, then ``watch_stream``)
+    control termination.
     Reopens the connection with *reopen* (see ``SerialHandle``) if a read raises instead of
     propagating the error -- the glitch this works around tends to land right
     on the reboot boundary and can consume whatever the device was mid-write
@@ -368,8 +369,7 @@ def run_session(
     except serial.SerialException:
         pass  # the reconnect-on-read logic below recovers either way
 
-    # One reader for the banner wait and the watch: bytes that arrive in the same
-    # read as the banner stay in its buffer, so the watch still gets them.
+    # Shared so bytes read with the banner reach the watch.
     lines = iter_serial_lines(handle, reconnect_marker=_CIRCUITPYTHON_BANNER, reopen=reopen)
     found = discard_until(
         lines,
