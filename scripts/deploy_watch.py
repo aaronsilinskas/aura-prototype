@@ -26,7 +26,7 @@ Exit codes
 import argparse
 import sys
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from enum import Enum, auto
 from pathlib import Path
 from typing import IO, Final, Protocol
@@ -176,10 +176,11 @@ def iter_serial_lines(
     *,
     reconnect_marker: str | None = None,
     reopen: "Callable[[str, int], Serial]" = open_serial_with_retry,
-) -> Iterable[str | None]:
+) -> Iterator[str | None]:
     """Yield text lines from *handle*, or ``None`` when no data is available.
 
-    Runs indefinitely; the caller (``watch_stream``) controls termination.
+    Runs indefinitely; its consumers (``discard_until``, then ``watch_stream``)
+    control termination.
     Reopens the connection with *reopen* (see ``SerialHandle``) if a read raises instead of
     propagating the error -- the glitch this works around tends to land right
     on the reboot boundary and can consume whatever the device was mid-write
@@ -368,8 +369,10 @@ def run_session(
     except serial.SerialException:
         pass  # the reconnect-on-read logic below recovers either way
 
+    # Shared so bytes read with the banner reach the watch.
+    lines = iter_serial_lines(handle, reconnect_marker=_CIRCUITPYTHON_BANNER, reopen=reopen)
     found = discard_until(
-        iter_serial_lines(handle, reconnect_marker=_CIRCUITPYTHON_BANNER, reopen=reopen),
+        lines,
         _CIRCUITPYTHON_BANNER,
         deadline=time.monotonic() + reboot_timeout,
     )
@@ -382,7 +385,7 @@ def run_session(
         return exit_code_for(WatchReason.BANNER_MISSING, until=until)
 
     result = watch_stream(
-        iter_serial_lines(handle, reconnect_marker=_CIRCUITPYTHON_BANNER, reopen=reopen),
+        lines,
         until=until,
         timeout=seconds,
         out=out,

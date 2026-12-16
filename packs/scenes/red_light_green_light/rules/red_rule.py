@@ -24,12 +24,7 @@ class RlglRedRule(PhaseRule):
 
     def on_enter(self, state: GameState) -> None:
         rlgl_motion(state).reset_for_red()
-        state.effect_controls.set_effect(Scope.NON_AMBIENT, "basic.solid", {"color": 0xFF0000})
-        receipt = state.effect_controls.add_effect(Scope.PERSONAL, "scene.red_light_music", {})
-        rlgl_phase_state(state).music_receipt = receipt
-
-    def on_exit(self, state: GameState) -> None:
-        rlgl_phase_state(state).stop_music()
+        state.effect_controls.set_effect(Scope.NON_AMBIENT, "scene.red_light", {})
 
     def _handle(self, event: InputEvents.Sensors, state: GameState) -> None:
         level = rlgl_phase_state(state).level
