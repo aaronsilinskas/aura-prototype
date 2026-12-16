@@ -31,10 +31,6 @@ GREEN_MIN_MOTION_THRESHOLD: Final = 2.0
 
 
 def moves_on_green(ema: float) -> bool:
-    """Return whether the motion EMA counts as moving on Green Light.
-
-    Motion exactly at :data:`GREEN_MIN_MOTION_THRESHOLD` counts as still.
-    """
     return ema > GREEN_MIN_MOTION_THRESHOLD
 
 

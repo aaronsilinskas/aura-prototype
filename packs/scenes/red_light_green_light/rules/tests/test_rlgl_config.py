@@ -1,6 +1,6 @@
-"""Tests for ``RlglConfig`` -- the level-scaled warning pulse duration, the cross-Setting check
-(gravity tracking slower than motion smoothing), and the ``rlgl_config``
-get-or-create accessor.
+"""Tests for ``RlglConfig`` -- the level-scaled warning pulse duration, the
+Setting range checks, the cross-Setting check (gravity tracking slower than
+motion smoothing), and the ``rlgl_config`` get-or-create accessor.
 
 ``packs/tests/test_scene_configs.py`` checks that each Setting lands in its field.
 """
@@ -53,7 +53,7 @@ def test_rejects_gravity_beta_not_below_motion_smoothing(gravity_beta):
 
 
 @pytest.mark.parametrize("motion_smoothing", [0.0, 1.5])
-def test_rejects_motion_smoothing_outside_zero_to_one(motion_smoothing):
+def test_rejects_motion_smoothing_not_above_zero_and_at_most_one(motion_smoothing):
     settings = _settings(motion_smoothing=motion_smoothing, gravity_beta=0.05)
 
     expected = rf"motion_smoothing \({motion_smoothing}\) must be above 0 and at most 1"
@@ -62,9 +62,7 @@ def test_rejects_motion_smoothing_outside_zero_to_one(motion_smoothing):
 
 
 def test_accepts_motion_smoothing_of_one():
-    config = RlglConfig(_settings(motion_smoothing=1.0))
-
-    assert config.motion_smoothing == pytest.approx(1.0)
+    RlglConfig(_settings(motion_smoothing=1.0))
 
 
 @pytest.mark.parametrize("gravity_beta", [0.0, -0.1])

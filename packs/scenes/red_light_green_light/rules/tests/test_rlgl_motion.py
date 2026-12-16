@@ -1,6 +1,7 @@
 """Tests for the RLGL motion helpers: ``linear_magnitude``, ``low_pass``, the
-tuned threshold constants, ``moves_on_green``, ``RlglMotion`` (gravity tracking, the per-phase
-resets, EMA smoothing) and the ``rlgl_motion`` get-or-create accessor.
+tuned threshold constants, ``moves_on_green``, ``RlglMotion`` (gravity
+tracking, the per-phase resets, EMA smoothing) and the ``rlgl_motion``
+get-or-create accessor.
 """
 
 from __future__ import annotations

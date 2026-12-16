@@ -1,5 +1,5 @@
-"""Tests for ``TransmitterConfig``'s derived values and the ``transmitter_config``
-get-or-create accessor.
+"""Tests for ``TransmitterConfig``'s derived values, its ``send_rate_hz``
+check and the ``transmitter_config`` get-or-create accessor.
 
 ``packs/tests/test_scene_configs.py`` checks that each Setting lands in its field.
 """

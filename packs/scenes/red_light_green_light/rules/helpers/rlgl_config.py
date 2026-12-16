@@ -47,9 +47,9 @@ class RlglConfig:
         """Read the scene's Settings, checking their ranges and that they agree.
 
         Raises:
-            ValueError: ``motion_smoothing`` is not above 0 and at most 1,
-                ``gravity_beta`` is not above 0, or ``gravity_beta`` is not
-                below ``motion_smoothing``, so real motion would be absorbed
+            ValueError: ``motion_smoothing`` is not above 0 and at most 1;
+                ``gravity_beta`` is not above 0; or ``gravity_beta`` is not
+                below ``motion_smoothing``, which would absorb real motion
                 into the gravity estimate.
         """
         self.red_duration_max = settings.get_float(SCENE_NAMESPACE, "red_duration_max")

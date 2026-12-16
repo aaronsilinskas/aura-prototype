@@ -135,7 +135,7 @@ The JSON file in an **Effect pack** or **Rule pack** that states the pack's vers
 _Avoid_: `version.txt`
 
 ### Scene Config
-The immutable helper a scene's rules, or a **Rule pack**'s, build once from the scene's **Settings** (the scene's own namespace, or the pack's within it): each Setting it needs as a typed field, plus what derives from them (e.g. Red Light Green Light's durations scaled by **Game Level**) and any check across Settings. One per scene or Rule pack that needs one.
+The immutable helper a scene's rules, or a **Rule pack**'s, build once from the scene's **Settings** (the scene's own namespace, or the pack's within it): each Setting it needs as a typed field, plus what derives from them (e.g. Red Light Green Light's durations scaled by **Game Level**) and any check on or across Settings. One per scene or Rule pack that needs one.
 _Avoid_: confusing with `EffectConfig`; calling the Settings themselves the Scene Config; re-deriving it every tick (build once, cache); restating a Setting's default in it (its declaration holds it); a second way to build it from loose values
 
 ### Timer
