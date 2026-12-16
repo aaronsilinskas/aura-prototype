@@ -503,7 +503,7 @@ The one answer to which repo files go on a device and where each lands: the devi
 _Avoid_: "manifest" for it (a **Pack manifest** is `effects.json`/`rules.json`)
 
 ### Deploy plan
-One deploy, validated and resolved before anything is written: where it goes, whether modules ship compiled or as source, and so where each file lands, whether an example goes too, which scene to record, and whether it is a dry run.
+One deploy, validated and resolved before anything is written: where it goes, whether modules ship compiled or as source, and so which of the **Ship list**'s placements each file takes, whether an example goes too, which scene to record, and whether it is a dry run.
 _Avoid_: "deploy mode", "deploy config" for it; building it long before it runs (it is validated against the mount as it was when planned)
 
 ### Deploy-watch

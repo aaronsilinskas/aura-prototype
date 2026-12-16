@@ -329,7 +329,7 @@ def run_deploy(
     )
 
 
-def run_session(
+def deploy_and_capture(
     handle: SerialHandle,
     deploy: Callable[[], int],
     *,
@@ -411,7 +411,7 @@ def main() -> None:
     handle = SerialHandle(ser, port, args.baud)
     output_file = open(args.output, "w") if args.output is not None else None  # noqa: SIM115
     try:
-        rc = run_session(
+        rc = deploy_and_capture(
             handle,
             lambda: run_deploy(args),
             until=args.until,
