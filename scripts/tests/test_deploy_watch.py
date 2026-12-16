@@ -570,6 +570,21 @@ def test_session_watches_from_the_banner_to_the_stop_marker_and_returns_0() -> N
     assert out.getvalue() == "booting\nSTOP\n"
 
 
+def test_session_echoes_a_line_that_arrives_in_the_same_read_as_the_banner() -> None:
+    out = io.StringIO()
+    fake = FakeSerial(b"soft reboot\nbooting\n", b"STOP\n")
+
+    session(fake, out=out)
+
+    assert out.getvalue() == "booting\nSTOP\n"
+
+
+def test_session_matches_a_stop_marker_that_arrives_in_the_same_read_as_the_banner() -> None:
+    fake = FakeSerial(b"soft reboot\nSTOP\n")
+
+    assert session(fake) == 0
+
+
 def test_session_that_times_out_before_the_stop_marker_returns_2() -> None:
     fake = FakeSerial(b"soft reboot\n", b"still running\n")
 
