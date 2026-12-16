@@ -95,7 +95,7 @@ def governed_mount_files(mount: Path, prune_every_mpy: bool = False) -> list[Pat
 
     A governed file is one of a kind the list ships (or the ``.mpy`` a compiled
     deploy leaves) outside its exclusions. With *prune_every_mpy*, every ``.mpy`` is
-    governed too, wherever it sits, as a source deploy needs since it ships none. Deploy
+    governed too, wherever it sits: a source deploy ships none. Deploy
     prunes each governed file the list doesn't name, and leaves every other file
     on the mount alone.
     """

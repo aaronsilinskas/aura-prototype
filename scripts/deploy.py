@@ -41,7 +41,7 @@ from scripts.ship_list import MODULE_DIRS, ShipList, governed_mount_files, ship_
 TYPE_CHECKING = False
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
     from typing import Final
 
 DEFAULT_MOUNT: Final = "/Volumes/CIRCUITPY"
@@ -142,7 +142,7 @@ class DeployPlan:
     dry_run: bool
     build_choice: CompiledBuild | SourceBuild
     ship_list: ShipList
-    placements: dict[Path, Path]
+    placements: Mapping[Path, Path]
     """Where each module lands: {mount-relative device path: the file copied there}."""
     prune_every_mpy: bool
     """Prune every ``.mpy`` under the module directories, since a source deploy ships none."""

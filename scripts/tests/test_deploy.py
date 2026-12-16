@@ -92,7 +92,7 @@ def test_source_plan_holds_no_toolchain(tmp_path: Path) -> None:
     assert plan.build_choice == SourceBuild()
 
 
-def test_compiled_plan_places_each_module_at_its_compiled_path_from_the_staging_folder(
+def test_compiled_plan_places_each_module_at_its_compiled_path_from_the_staging_tree(
     tmp_path: Path,
 ) -> None:
     make_source_tree(tmp_path)
@@ -130,7 +130,7 @@ def test_source_plan_places_each_module_at_its_source_path_from_the_repo(
 @pytest.mark.parametrize(
     ("use_source", "prunes_every_mpy"), [(False, False), (True, True)], ids=["compiled", "source"]
 )
-def test_only_a_source_plan_prunes_every_mpy(
+def test_only_a_source_plan_marks_every_mpy_for_pruning(
     tmp_path: Path, use_source: bool, prunes_every_mpy: bool
 ) -> None:
     plan = plan_deploy(None, tmp_path, tmp_path, toolchain=FakeToolchain(), use_source=use_source)
