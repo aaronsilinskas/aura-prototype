@@ -38,6 +38,7 @@ if not __package__:
 
 from scripts.build import Toolchain
 from scripts.deploy import DEFAULT_MOUNT, DeployPlan, execute_plan, run_deploy_cli
+from scripts.host_serial import SerialHandle, open_serial_with_retry
 from scripts.port_auto_detect import PortAutoDetectError, SerialChannel, find_port
 
 TYPE_CHECKING = False
@@ -45,8 +46,6 @@ if TYPE_CHECKING:
     from serial import Serial
 
 _DEFAULT_BAUD: Final = 115200
-_OPEN_RETRY_SECONDS: Final = 10.0
-_OPEN_RETRY_INTERVAL: Final = 0.5
 _DEFAULT_REBOOT_TIMEOUT: Final = 5.0
 _CIRCUITPYTHON_BANNER: Final = "soft reboot"
 
@@ -170,55 +169,6 @@ def exit_code_for(reason: WatchReason, *, until: str | None) -> int:
             return 0
         case WatchReason.TIMED_OUT | WatchReason.STREAM_ENDED:
             return 0 if until is None else 2
-
-
-def open_serial_with_retry(
-    port: str,
-    baud: int,
-    *,
-    window: float = _OPEN_RETRY_SECONDS,
-    interval: float = _OPEN_RETRY_INTERVAL,
-) -> "Serial":
-    """Open a serial port, retrying for *window* seconds on failure.
-
-    Returns the open ``serial.Serial`` object or raises ``OSError`` if the
-    port cannot be opened within the retry window.
-    """
-    import serial
-
-    deadline = time.monotonic() + window
-    last_exc: Exception | None = None
-    while time.monotonic() < deadline:
-        try:
-            return serial.Serial(port, baud, timeout=0.1)
-        except serial.SerialException as exc:
-            last_exc = exc
-            time.sleep(interval)
-    raise OSError(f"Could not open {port} after {window}s: {last_exc}") from last_exc
-
-
-class SerialHandle:
-    """Mutable holder for the live ``serial.Serial`` connection to *port*.
-
-    On some board/driver combinations (observed on an RP2350 CircuitPython
-    build over macOS's CDC-ACM driver), a read around the reboot boundary
-    raises ``SerialException`` ("device disconnected or multiple access on
-    port?") even though the device never actually leaves the USB bus --
-    reopening the same port immediately afterwards succeeds and the stream
-    resumes normally. ``iter_serial_lines`` swaps ``.ser`` out in place when
-    this happens, so both the pre-banner and post-banner reads in ``main``
-    observe the reconnected handle.
-    """
-
-    __slots__ = ("baud", "port", "ser")
-
-    def __init__(self, ser: "Serial", port: str, baud: int) -> None:
-        self.ser = ser
-        self.port = port
-        self.baud = baud
-
-    def close(self) -> None:
-        self.ser.close()
 
 
 def iter_serial_lines(
@@ -378,6 +328,68 @@ def run_deploy(
     )
 
 
+def run_session(
+    handle: SerialHandle,
+    deploy: Callable[[], int],
+    *,
+    until: str | None,
+    seconds: float | None,
+    reboot_timeout: float,
+    out: TextSink,
+    reopen: "Callable[[str, int], Serial]" = open_serial_with_retry,
+) -> int:
+    """Deploy, reload the device, wait for its banner, then watch; return the exit code.
+
+    A non-zero code from ``deploy`` is returned before anything is written to the
+    port. A banner missing after ``reboot_timeout`` seconds returns 3. A failed read
+    reopens the port through ``reopen``.
+
+    Args:
+        handle: The open Console channel port.
+        deploy: Runs the deploy and returns its exit code.
+        out: Receives only the device lines after the banner.
+    """
+    rc = deploy()
+    if rc != 0:
+        return rc
+
+    handle.ser.reset_input_buffer()
+
+    # A one-shot example that already finished leaves the board idling at
+    # CircuitPython's "Press any key to enter the REPL" prompt, where a
+    # plain code.py write does not trigger a fresh run. Ctrl-D forces a
+    # soft reload from that prompt; it is a harmless no-op if the board
+    # is instead already mid-run (unread stdin most user code never
+    # checks for).
+    import serial
+
+    try:
+        handle.ser.write(b"\x04")
+    except serial.SerialException:
+        pass  # the reconnect-on-read logic below recovers either way
+
+    found = discard_until(
+        iter_serial_lines(handle, reconnect_marker=_CIRCUITPYTHON_BANNER, reopen=reopen),
+        _CIRCUITPYTHON_BANNER,
+        deadline=time.monotonic() + reboot_timeout,
+    )
+    if not found:
+        print(
+            f"Error: soft-reboot banner not seen within {reboot_timeout}s. "
+            "The device may have hung or missed the reload.",
+            file=sys.stderr,
+        )
+        return exit_code_for(WatchReason.BANNER_MISSING, until=until)
+
+    result = watch_stream(
+        iter_serial_lines(handle, reconnect_marker=_CIRCUITPYTHON_BANNER, reopen=reopen),
+        until=until,
+        timeout=seconds,
+        out=out,
+    )
+    return exit_code_for(result.reason, until=until)
+
+
 def main() -> None:
     args = parse_args()
 
@@ -396,54 +408,20 @@ def main() -> None:
     handle = SerialHandle(ser, port, args.baud)
     output_file = open(args.output, "w") if args.output is not None else None  # noqa: SIM115
     try:
-        rc = run_deploy(args)
-        if rc != 0:
-            sys.exit(rc)
-
-        handle.ser.reset_input_buffer()
-
-        # A one-shot example that already finished leaves the board idling at
-        # CircuitPython's "Press any key to enter the REPL" prompt, where a
-        # plain code.py write does not trigger a fresh run. Ctrl-D forces a
-        # soft reload from that prompt; it is a harmless no-op if the board
-        # is instead already mid-run (unread stdin most user code never
-        # checks for).
-        import serial
-
-        try:
-            handle.ser.write(b"\x04")
-        except serial.SerialException:
-            pass  # the reconnect-on-read logic below recovers either way
-
-        banner_deadline = time.monotonic() + args.reboot_timeout
-        found = discard_until(
-            iter_serial_lines(handle, reconnect_marker=_CIRCUITPYTHON_BANNER),
-            _CIRCUITPYTHON_BANNER,
-            deadline=banner_deadline,
-        )
-        if not found:
-            print(
-                f"Error: soft-reboot banner not seen within {args.reboot_timeout}s. "
-                "The device may have hung or missed the reload.",
-                file=sys.stderr,
-            )
-            sys.exit(exit_code_for(WatchReason.BANNER_MISSING, until=args.until))
-
-        watch_out: TextSink = (
-            SplitWriter(sys.stdout, output_file) if output_file is not None else sys.stdout
-        )
-        result = watch_stream(
-            iter_serial_lines(handle, reconnect_marker=_CIRCUITPYTHON_BANNER),
+        rc = run_session(
+            handle,
+            lambda: run_deploy(args),
             until=args.until,
-            timeout=args.seconds,
-            out=watch_out,
+            seconds=args.seconds,
+            reboot_timeout=args.reboot_timeout,
+            out=SplitWriter(sys.stdout, output_file) if output_file is not None else sys.stdout,
         )
     finally:
         handle.close()
         if output_file is not None:
             output_file.close()
 
-    sys.exit(exit_code_for(result.reason, until=args.until))
+    sys.exit(rc)
 
 
 if __name__ == "__main__":

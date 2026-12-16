@@ -9,7 +9,7 @@ finds the data-channel port it opens.
 from typing import Final
 
 from hardware.shared.sd_sync_protocol import LineFramer, Transport, delimit_line
-from scripts.deploy_watch import SerialHandle, open_serial_with_retry
+from scripts.host_serial import SerialHandle, open_serial_with_retry
 
 __all__ = ["SerialTransport", "open_serial_transport"]
 
