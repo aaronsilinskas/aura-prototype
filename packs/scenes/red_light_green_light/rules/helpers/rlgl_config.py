@@ -44,11 +44,13 @@ class RlglConfig:
     )
 
     def __init__(self, settings: Settings) -> None:
-        """Read the scene's Settings, checking they agree.
+        """Read the scene's Settings, checking their ranges and that they agree.
 
         Raises:
-            ValueError: ``gravity_beta`` is not below ``motion_smoothing``, so
-                real motion would be absorbed into the gravity estimate.
+            ValueError: ``motion_smoothing`` is not above 0 and at most 1,
+                ``gravity_beta`` is not above 0, or ``gravity_beta`` is not
+                below ``motion_smoothing``, so real motion would be absorbed
+                into the gravity estimate.
         """
         self.red_duration_max = settings.get_float(SCENE_NAMESPACE, "red_duration_max")
         self.red_duration_min = settings.get_float(SCENE_NAMESPACE, "red_duration_min")
@@ -62,6 +64,12 @@ class RlglConfig:
         self.max_level = settings.get_int(SCENE_NAMESPACE, "max_level")
         self.motion_smoothing = settings.get_float(SCENE_NAMESPACE, "motion_smoothing")
         self.gravity_beta = settings.get_float(SCENE_NAMESPACE, "gravity_beta")
+        if not 0.0 < self.motion_smoothing <= 1.0:
+            raise ValueError(
+                f"motion_smoothing ({self.motion_smoothing}) must be above 0 and at most 1"
+            )
+        if self.gravity_beta <= 0.0:
+            raise ValueError(f"gravity_beta ({self.gravity_beta}) must be above 0")
         if self.gravity_beta >= self.motion_smoothing:
             raise ValueError(
                 f"gravity_beta ({self.gravity_beta}) must be below"

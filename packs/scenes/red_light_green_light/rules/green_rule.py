@@ -12,7 +12,7 @@ from packs.scenes.red_light_green_light.rules.helpers.phases import (
 )
 from packs.scenes.red_light_green_light.rules.helpers.rlgl_config import rlgl_config
 from packs.scenes.red_light_green_light.rules.helpers.rlgl_motion import (
-    GREEN_MIN_MOTION_THRESHOLD,
+    moves_on_green,
     rlgl_motion,
 )
 from packs.scenes.red_light_green_light.rules.helpers.rlgl_phase_state import rlgl_phase_state
@@ -42,7 +42,7 @@ class RlglGreenRule(PhaseRule):
         assert acceleration is not None, "scene.json requires accelerometer"
         motion = rlgl_motion(state)
         ema = motion.update(acceleration, config.gravity_beta, config.motion_smoothing)
-        if ema > GREEN_MIN_MOTION_THRESHOLD:
+        if moves_on_green(ema):
             motion.last_motion_time = state.total
         else:
             still_timeout = config.green_still_timeout

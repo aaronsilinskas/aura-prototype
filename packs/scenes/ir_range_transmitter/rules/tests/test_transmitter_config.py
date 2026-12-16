@@ -27,6 +27,15 @@ def test_send_period_seconds_is_the_reciprocal_of_send_rate():
     assert config.send_period_seconds == pytest.approx(0.1)
 
 
+@pytest.mark.parametrize("send_rate_hz", [0.0, -1.0])
+def test_rejects_send_rate_hz_not_above_zero(send_rate_hz):
+    settings = _settings(send_rate_hz=send_rate_hz)
+
+    expected = rf"send_rate_hz \({send_rate_hz}\) must be above 0"
+    with pytest.raises(ValueError, match=expected):
+        TransmitterConfig(settings)
+
+
 def test_payload_padding_carries_a_fixed_non_zero_marker_in_every_padding_byte():
     config = TransmitterConfig(_settings(payload_size=4))
 

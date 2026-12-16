@@ -26,6 +26,8 @@ class TransmitterConfig:
     def __init__(self, settings: Settings) -> None:
         self.send_rate_hz = settings.get_float(SCENE_NAMESPACE, "send_rate_hz")
         self.payload_size = settings.get_int(SCENE_NAMESPACE, "payload_size")
+        if self.send_rate_hz <= 0.0:
+            raise ValueError(f"send_rate_hz ({self.send_rate_hz}) must be above 0")
         self.send_period_seconds = 1.0 / self.send_rate_hz
         self.payload_padding = _build_payload_padding(self.payload_size)
 

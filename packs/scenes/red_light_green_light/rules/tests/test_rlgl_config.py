@@ -52,6 +52,30 @@ def test_rejects_gravity_beta_not_below_motion_smoothing(gravity_beta):
         RlglConfig(settings)
 
 
+@pytest.mark.parametrize("motion_smoothing", [0.0, 1.5])
+def test_rejects_motion_smoothing_outside_zero_to_one(motion_smoothing):
+    settings = _settings(motion_smoothing=motion_smoothing, gravity_beta=0.05)
+
+    expected = rf"motion_smoothing \({motion_smoothing}\) must be above 0 and at most 1"
+    with pytest.raises(ValueError, match=expected):
+        RlglConfig(settings)
+
+
+def test_accepts_motion_smoothing_of_one():
+    config = RlglConfig(_settings(motion_smoothing=1.0))
+
+    assert config.motion_smoothing == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize("gravity_beta", [0.0, -0.1])
+def test_rejects_gravity_beta_not_above_zero(gravity_beta):
+    settings = _settings(gravity_beta=gravity_beta)
+
+    expected = rf"gravity_beta \({gravity_beta}\) must be above 0"
+    with pytest.raises(ValueError, match=expected):
+        RlglConfig(settings)
+
+
 def test_rlgl_config_builds_from_the_state_settings():
     state = GameState(EffectControls(), SceneControls(), settings=_settings(red_duration_max=9.0))
 
