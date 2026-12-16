@@ -1,15 +1,15 @@
 """Behaviour-driven tests for RadioTransceiver (hardware/shared/radio_transceiver.py).
 
-Each test runs a real RadioTransceiver over the shared ``Transport`` fake, so
+Each test runs a real RadioTransceiver over the shared ``ScriptedRadioTransport`` fake, so
 these tests run without radio hardware.
 """
 
 from hardware.shared.radio_transceiver import RadioTransceiver
-from hardware.shared.tests.recording_parts import Transport
+from hardware.shared.tests.recording_parts import ScriptedRadioTransport
 
 
 def test_received_and_last_sender_are_none_when_the_transport_has_nothing_waiting():
-    transceiver = RadioTransceiver(Transport())
+    transceiver = RadioTransceiver(ScriptedRadioTransport())
 
     transceiver.update(0.0)
 
@@ -18,7 +18,7 @@ def test_received_and_last_sender_are_none_when_the_transport_has_nothing_waitin
 
 
 def test_received_and_last_sender_are_set_together_on_a_receiving_tick():
-    transceiver = RadioTransceiver(Transport([(42, b"\xab\xcd")]))
+    transceiver = RadioTransceiver(ScriptedRadioTransport([(42, b"\xab\xcd")]))
 
     transceiver.update(0.0)
 
@@ -27,7 +27,7 @@ def test_received_and_last_sender_are_set_together_on_a_receiving_tick():
 
 
 def test_received_and_last_sender_reset_to_none_on_the_tick_after_a_receive():
-    transceiver = RadioTransceiver(Transport([(3, b"\xab")]))
+    transceiver = RadioTransceiver(ScriptedRadioTransport([(3, b"\xab")]))
 
     transceiver.update(0.0)
     transceiver.update(0.0)
@@ -38,7 +38,7 @@ def test_received_and_last_sender_reset_to_none_on_the_tick_after_a_receive():
 
 def test_received_payload_passes_through_untouched():
     payload = b"\xab\xcd\xef"
-    transceiver = RadioTransceiver(Transport([(3, payload)]))
+    transceiver = RadioTransceiver(ScriptedRadioTransport([(3, payload)]))
 
     transceiver.update(0.0)
 
@@ -46,7 +46,7 @@ def test_received_payload_passes_through_untouched():
 
 
 def test_last_sender_holds_the_from_byte_at_its_upper_boundary():
-    transceiver = RadioTransceiver(Transport([(254, b"\x01")]))
+    transceiver = RadioTransceiver(ScriptedRadioTransport([(254, b"\x01")]))
 
     transceiver.update(0.0)
 
@@ -54,7 +54,7 @@ def test_last_sender_holds_the_from_byte_at_its_upper_boundary():
 
 
 def test_last_sender_holds_the_from_byte_at_its_lower_boundary():
-    transceiver = RadioTransceiver(Transport([(0, b"\x01")]))
+    transceiver = RadioTransceiver(ScriptedRadioTransport([(0, b"\x01")]))
 
     transceiver.update(0.0)
 
@@ -62,7 +62,7 @@ def test_last_sender_holds_the_from_byte_at_its_lower_boundary():
 
 
 def test_update_polls_the_transport_receive_exactly_once_per_tick():
-    transport = Transport()
+    transport = ScriptedRadioTransport()
     transceiver = RadioTransceiver(transport)
 
     transceiver.update(0.0)
@@ -72,7 +72,7 @@ def test_update_polls_the_transport_receive_exactly_once_per_tick():
 
 
 def test_send_routes_the_payload_to_the_transport():
-    transport = Transport()
+    transport = ScriptedRadioTransport()
     transceiver = RadioTransceiver(transport)
 
     transceiver.send(b"\xab\xcd")
@@ -82,7 +82,7 @@ def test_send_routes_the_payload_to_the_transport():
 
 def test_received_is_the_raw_payload_not_a_network_event():
     payload = b"\xab"
-    transceiver = RadioTransceiver(Transport([(3, payload)]))
+    transceiver = RadioTransceiver(ScriptedRadioTransport([(3, payload)]))
 
     transceiver.update(0.0)
 

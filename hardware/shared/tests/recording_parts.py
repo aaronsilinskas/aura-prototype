@@ -4,12 +4,15 @@ Each request lands in ``requests`` as ``(part, args)``, with ``args`` exactly as
 the assembly passed them. ``fail_on`` makes one part raise; ``no_i2c`` makes the
 I2C part report that no bus could be built, and ``no_spi`` makes the SPI part
 report that the board has no SPI bus of its own.
+
+Its radio part returns a ``ScriptedRadioTransport``, the one ``RadioTransport``
+fake every radio test shares.
 """
 
 from __future__ import annotations
 
 from array import array
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 from engine.effects.output import EffectOutput
 from hardware.shared.device_config import (
@@ -65,17 +68,17 @@ class Writer(PulseWriter):
         return False
 
 
-class Transport(RadioTransport):
+class ScriptedRadioTransport(RadioTransport):
     """A ``RadioTransport`` that records sends and replays scripted packets.
 
     Each ``receive()`` returns the next ``(from_byte, data)`` packet in
     *packets*, then ``None`` once they run out.
     """
 
-    def __init__(self, packets: list[tuple[int, bytes]] | None = None) -> None:
+    def __init__(self, packets: Sequence[tuple[int, bytes]] = ()) -> None:
         self.sent: list[bytes] = []
         self.receive_calls = 0
-        self._packets = list(packets) if packets else []
+        self._packets = list(packets)
 
     def send(self, data: bytes) -> None:
         self.sent.append(bytes(data))
@@ -102,7 +105,7 @@ class RecordingParts(DeviceParts):
         """What the magnetometer reads."""
         self.writers: dict[str, Writer] = {}
         """Each emitter's writer, by emitter key."""
-        self.transports: list[Transport] = []
+        self.transports: list[ScriptedRadioTransport] = []
         self._fail_on = fail_on
         self._no_i2c = no_i2c
         self._no_spi = no_spi
@@ -188,7 +191,7 @@ class RecordingParts(DeviceParts):
         self, radio: RadioConfig, spi: object, cs: PinRef, reset: PinRef
     ) -> RadioTransport:
         self._record("radio_transport", radio, spi, cs, reset)
-        self.transports.append(Transport())
+        self.transports.append(ScriptedRadioTransport())
         return self.transports[-1]
 
     def storage(self, sdcard: SDCardConfig, spi: object, cs: PinRef) -> DeviceStorage:

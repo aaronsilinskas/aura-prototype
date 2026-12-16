@@ -13,7 +13,7 @@ from hardware.shared.device_hardware import DeviceHardware
 from hardware.shared.polled_part import PolledPart
 from hardware.shared.polled_sensor import PolledSensor
 from hardware.shared.radio_transceiver import RadioTransceiver
-from hardware.shared.tests.recording_parts import Transport
+from hardware.shared.tests.recording_parts import ScriptedRadioTransport
 
 
 def _hw(
@@ -141,7 +141,7 @@ def test_a_received_ir_packet_reaches_the_rules_as_ir_received_in_the_same_tick(
 
 
 def test_a_received_radio_packet_reaches_the_rules_as_radio_received_in_the_same_tick(probe):
-    radio = RadioTransceiver(Transport([(42, b"\x09")]))
+    radio = RadioTransceiver(ScriptedRadioTransport([(42, b"\x09")]))
     tick = probe.boot(_hw(probe, radio=radio)).tick
 
     tick()
@@ -163,7 +163,7 @@ class _CountingPart(PolledPart):
 
 def test_every_polled_part_is_updated_every_tick_even_when_no_event_results(probe):
     ir = _FakeIr()
-    transport = Transport()
+    transport = ScriptedRadioTransport()
     part = _CountingPart()
     hw = _hw(probe, ir=ir, radio=RadioTransceiver(transport), other_polled=(part,))
     tick = probe.boot(hw).tick

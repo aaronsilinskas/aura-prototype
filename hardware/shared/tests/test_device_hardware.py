@@ -13,7 +13,7 @@ from hardware.shared.ir_transceiver import InfraredTransceiver
 from hardware.shared.ir_transport import PulseWriter
 from hardware.shared.polled_sensor import PolledSensor
 from hardware.shared.radio_transceiver import RadioTransceiver
-from hardware.shared.tests.recording_parts import Transport
+from hardware.shared.tests.recording_parts import ScriptedRadioTransport
 
 
 def _still() -> tuple[float, float, float]:
@@ -32,7 +32,7 @@ def test_device_hardware_is_constructible_under_cpython_with_board_free_parts(tm
     magnetometer = PolledSensor(_still, MagneticData(), "magnetometer", Logger("[hw]"))
     network_controls = NetworkControls()
     ir = InfraredTransceiver([], {}, _no_writer)
-    radio = RadioTransceiver(Transport())
+    radio = RadioTransceiver(ScriptedRadioTransport())
     storage = DeviceStorage(str(tmp_path))
     polled = (buttons, ir)
 

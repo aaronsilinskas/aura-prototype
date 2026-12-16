@@ -10,7 +10,7 @@ from hardware.shared.ir_transceiver import InfraredTransceiver
 from hardware.shared.network_controls import HardwareNetworkControls
 from hardware.shared.radio_transceiver import RadioTransceiver
 from hardware.shared.tests.ir_fakes import EmitterPulseWriter
-from hardware.shared.tests.recording_parts import Transport
+from hardware.shared.tests.recording_parts import ScriptedRadioTransport
 
 
 def _transceiver_with_emitter(emitter: str) -> tuple[InfraredTransceiver, EmitterPulseWriter]:
@@ -66,7 +66,7 @@ def test_send_radio_with_no_radio_raises_missing_capability() -> None:
 
 
 def test_hardware_network_controls_send_radio_delegates_to_the_wired_transceiver() -> None:
-    transport = Transport()
+    transport = ScriptedRadioTransport()
     controls = HardwareNetworkControls(None, radio=RadioTransceiver(transport))
 
     controls.send_radio(b"\xab\xcd")
