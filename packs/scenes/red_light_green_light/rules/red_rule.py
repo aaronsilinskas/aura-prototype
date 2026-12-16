@@ -3,9 +3,6 @@ from __future__ import annotations
 from engine.input import InputEvents
 from engine.phase import PhaseRule
 from engine.state import GameState, Scope
-from packs.scenes.red_light_green_light.rules.helpers.motion_detector import (
-    RED_MAX_MOTION_THRESHOLD,
-)
 from packs.scenes.red_light_green_light.rules.helpers.phases import (
     PHASE_GAME_OVER,
     PHASE_GREEN_WARNING,
@@ -13,7 +10,10 @@ from packs.scenes.red_light_green_light.rules.helpers.phases import (
     rlgl_phase,
 )
 from packs.scenes.red_light_green_light.rules.helpers.rlgl_config import rlgl_config
-from packs.scenes.red_light_green_light.rules.helpers.rlgl_motion import rlgl_motion
+from packs.scenes.red_light_green_light.rules.helpers.rlgl_motion import (
+    RED_MAX_MOTION_THRESHOLD,
+    rlgl_motion,
+)
 from packs.scenes.red_light_green_light.rules.helpers.rlgl_phase_state import rlgl_phase_state
 
 
@@ -23,9 +23,7 @@ class RlglRedRule(PhaseRule):
         self.on(InputEvents.Sensors, self._handle)
 
     def on_enter(self, state: GameState) -> None:
-        motion = rlgl_motion(state)
-        motion.reset_gravity()
-        motion.ema = 0.0
+        rlgl_motion(state).reset_for_red()
         state.effect_controls.set_effect(Scope.NON_AMBIENT, "scene.red_light", {})
 
     def _handle(self, event: InputEvents.Sensors, state: GameState) -> None:

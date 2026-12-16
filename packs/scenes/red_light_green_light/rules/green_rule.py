@@ -3,9 +3,6 @@ from __future__ import annotations
 from engine.input import InputEvents
 from engine.phase import PhaseRule
 from engine.state import GameState, Scope
-from packs.scenes.red_light_green_light.rules.helpers.motion_detector import (
-    GREEN_MIN_MOTION_THRESHOLD,
-)
 from packs.scenes.red_light_green_light.rules.helpers.phases import (
     PHASE_GAME_OVER,
     PHASE_GREEN,
@@ -14,7 +11,10 @@ from packs.scenes.red_light_green_light.rules.helpers.phases import (
     rlgl_phase,
 )
 from packs.scenes.red_light_green_light.rules.helpers.rlgl_config import rlgl_config
-from packs.scenes.red_light_green_light.rules.helpers.rlgl_motion import rlgl_motion
+from packs.scenes.red_light_green_light.rules.helpers.rlgl_motion import (
+    GREEN_MIN_MOTION_THRESHOLD,
+    rlgl_motion,
+)
 from packs.scenes.red_light_green_light.rules.helpers.rlgl_phase_state import rlgl_phase_state
 
 
@@ -24,10 +24,7 @@ class RlglGreenRule(PhaseRule):
         self.on(InputEvents.Sensors, self._handle)
 
     def on_enter(self, state: GameState) -> None:
-        motion = rlgl_motion(state)
-        motion.reset_gravity()
-        motion.last_motion_time = state.total
-        motion.ema = 0.0
+        rlgl_motion(state).reset_for_green(state.total)
         state.effect_controls.set_effect(Scope.NON_AMBIENT, "scene.green_light", {})
 
     def _handle(self, event: InputEvents.Sensors, state: GameState) -> None:
@@ -45,7 +42,7 @@ class RlglGreenRule(PhaseRule):
         assert acceleration is not None, "scene.json requires accelerometer"
         motion = rlgl_motion(state)
         ema = motion.update(acceleration, config.gravity_beta, config.motion_smoothing)
-        if ema >= GREEN_MIN_MOTION_THRESHOLD:
+        if ema > GREEN_MIN_MOTION_THRESHOLD:
             motion.last_motion_time = state.total
         else:
             still_timeout = config.green_still_timeout
