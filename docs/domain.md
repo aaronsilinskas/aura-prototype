@@ -126,18 +126,18 @@ A map of where the major types live. Authoritative term meanings are in [`GLOSSA
 | Type | Lives in | Role |
 |------|----------|------|
 | `EffectConfig` | `effects/effect.py` | Resolution, options, and listeners for one render pass |
-| `PixelBuffer` | `effects/effect.py` | List-backed in-memory pixel buffer of packed RGB values; its `raw` list is the engine's internal pixel seam |
+| `PixelBuffer` | `effects/effect.py` | In-memory pixel buffer of packed RGB values |
 | `EffectVerb` | `effects/effect.py` | Key for an effect's clips and patterns; the engine owns `START`/`STOP`, and each effect declares its own custom verbs |
 | `Effect` | `effects/effect.py` | The **Effect**; builders return plain instances |
-| `Layer` | `effects/layers/layer.py` | Base class of every **Layer**: each layer implements `add_to`, which adds to a frame of values; the default `fill` zeroes the frame, then adds |
+| `Layer` | `effects/layers/layer.py` | Base class of every **Layer** |
 | `BoltLayer` / `BreezeLayer` | `effects/layers/bolt_layer.py`, `effects/layers/breeze_layer.py` | Lightning's bolt and air's breeze, generic layers kept in `effects.layers` so they compile native |
-| `ScrollableLayer` | `effects/layers/layer.py` | A `Layer` that can also fill or add to a frame with its positions shifted, which `ScrollLayer` needs (`FlameLayer`, `ShapeLayer`); its default `add_to` adds with no shift |
+| `ScrollableLayer` | `effects/layers/layer.py` | A `Layer` whose positions can be shifted, which `ScrollLayer` needs (`FlameLayer`, `ShapeLayer`) |
 | `Scroll` | `effects/layers/scroll.py` | Base class of the position scroll helpers; `ScrollLayer` reads its `offset` once a frame |
-| `LayerRenderer` | `effects/layers/renderer.py` | Single-layer `Effect`: the layer fills the renderer's value list, which its palette maps to colors |
-| `AddColorsRenderer` | `effects/layers/add_colors_renderer.py` | Composites layers by summing packed RGB colors: each layer fills the renderer's value list, which its own palette adds to the frame |
-| `AddSamplesRenderer` | `effects/layers/add_samples_renderer.py` | Composites layers by adding each one's frame to the renderer's value list, then mapping it through a palette |
+| `LayerRenderer` | `effects/layers/renderer.py` | Single-layer **Renderer** through a palette |
+| `AddColorsRenderer` | `effects/layers/add_colors_renderer.py` | **Renderer** that adds its layers' colors, each through its own palette |
+| `AddSamplesRenderer` | `effects/layers/add_samples_renderer.py` | **Renderer** that sums its layers' values, then maps them through one palette |
 | `ProgressRenderer` | `effects/layers/progress_renderer.py` | Progress fill in one raw RGB color, no palette; `progress` and `color` are live |
-| `Palette` / `PaletteLUT256` | `effects/palette.py` | Maps float [0,1] → packed RGB; `paint` maps a whole frame of values in one call, and `add_paint` adds their colors; the LUT variant is pre-computed |
+| `Palette` / `PaletteLUT256` | `effects/palette.py` | Maps a float in [0,1] to a packed RGB color; the LUT variant is pre-computed |
 | `Shape` | `effects/shape.py` | Factory for `EffectShapeFunc` callables (gradient, sine, checkers, …) |
 | `EffectControls` | `engine/state.py` | Rule-facing effect seam |
 | `EffectAdmin` | `engine/effects/admin.py` | Scene-transition seam, reserved for `SceneManager` |
@@ -193,11 +193,11 @@ A map of where the major types live. Authoritative term meanings are in [`GLOSSA
 | `VoiceSink` | `hardware/shared/voice_pool.py` | Port `VoicePool` drives audio hardware through |
 | `AudioEffectOutput` | `hardware/circuitpython/audio_output.py` | Live I2S audio `EffectOutput` and `VoiceSink`; plays each event's **Resolved clip** |
 | `Drv2605EffectOutput` | `hardware/circuitpython/drv2605_output.py` | Live haptic `EffectOutput` on every scope |
-| `NeoPixelEffectOutput` | `hardware/circuitpython/neopixel_output.py` | Live `EffectOutput` for one NeoPixel strip, split into **Segments**; its strip driver is `PioNeoPixel` on RP2040/RP2350 (`pio_neopixel.py`: one PIO state machine per strip, fed double-buffered frames by DMA, so `show()` doesn't block), the stock `neopixel` driver elsewhere |
+| `NeoPixelEffectOutput` | `hardware/circuitpython/neopixel_output.py` | Live `EffectOutput` for one NeoPixel strip, split into **Segments**; `pio_neopixel.py` holds the RP2040/RP2350 strip driver |
 | `PolledSensor` | `hardware/shared/polled_sensor.py` | The **PolledSensor** |
 | `HardwareNetworkControls` | `hardware/shared/network_controls.py` | Concrete, send-only `NetworkControls` adapter |
 | `InfraredTransceiver` | `hardware/shared/ir_transceiver.py` | Board-free owner of a device's whole IR subsystem (transmitters, receiver, **IR transmit gate**), exposed as `DeviceHardware.ir` |
-| `PulseReader` / `PulseWriter` | `hardware/shared/ir_transport.py` | Ports the **IR transport** reads and writes pulses through; live adapters in `hardware/circuitpython/`: PIO state machines on RP2040/RP2350 (`pio_pulse_reader.py`, `pio_pulse_writer.py`), `pulseio` elsewhere (`infrared_io.py`) |
+| `PulseReader` / `PulseWriter` | `hardware/shared/ir_transport.py` | Ports the **IR transport** reads and writes pulses through; live adapters in `hardware/circuitpython/` (`pio_pulse_reader.py`, `pio_pulse_writer.py`, `infrared_io.py`) |
 | `IrTelemetrySnapshot` | `hardware/shared/ir_telemetry.py` | One reading of the **IR receive-path telemetry** |
 | `RadioTransport` | `hardware/shared/radio_transport.py` | Board-free half-duplex **Radio** port, one for both directions; live adapter `Rfm69RadioTransport` |
 | `Rfm69RadioTransport` | `hardware/circuitpython/rfm69_radio_transport.py` | Live `RadioTransport` over the RFM69 driver |
@@ -252,8 +252,8 @@ Rules an agent must not break, in every package, `scripts/` included.
 - **Capabilities are checked for the scene about to run** — never for every installed scene at scan, and against what **Device assembly** built, never against `DeviceConfig` (`engine/capabilities.py`, `engine/scene.py`, ADR-0004)
 - **A parsed `DeviceConfig` never changes** — narrow it with `isolate`, the one derivation, or parse a different mapping again; every config then satisfies its `NeoPixelCurrentBudgetConfig` (`hardware/shared/device_config.py`)
 - **Settings are read-only after the scan** — rules read them through the `Settings` view, never through `GameState`'s `get`/`set` (`engine/settings.py`, ADR-0003)
-- **Effect options are checked when an effect starts, never per frame** — an Effect pack declares each item's options under `effects` in `effects.json`, the scan rejects a bad declaration, and `set_effect`/`add_effect` check a rule's options, clamp them and fill the defaults before the builder runs, so a builder reads each option with no default of its own. `level` is reserved and accepted by every effect; `brightness` and `loudness` are receipt fields, not options. A scene declares its Scene-local effects' options the same way, under `effects` in `scene.json`; an item that declares none accepts only `level`. A wrapper effect (`ComposedEffectBuilder`) declares only the options it exposes, none of them its base's; the first time the namespace resolves it, it checks the base options the wrapper fixes against the base's declaration, without clamping, and fills the base's defaults once (`engine/effect_options.py`, `engine/pack_catalog.py`, `engine/namespace.py`, ADR-0018)
-- **A live option changes the running effect, never rebuilds it** — when the engine builds an effect, its receipt gets the effect's `LiveOptions`, so `receipt.set_option(name, value)` reaches the effect wherever it runs, held under an Overlay too. It checks the name is declared `live` and the type, clamps to the range, then calls the pixels' `set_option`, which writes a plain field through the same setter the build used; the next frame reads it. On a stopped receipt it checks, then does nothing. Rules move a running bar this way instead of re-issuing `set_effect` (`engine/state.py`, `engine/effect_options.py`, ADR-0018)
+- **Effect options are checked when an effect starts, never per frame** — the scan rejects a bad option declaration in `effects.json` or `scene.json`, and `set_effect`/`add_effect` check, clamp and default a rule's options before the builder runs, so a builder reads each option with no default of its own. `level` is reserved and accepted by every effect; `brightness` and `loudness` are receipt fields, not options. A wrapper effect (`ComposedEffectBuilder`) declares only the options it exposes, and its fixed base options are checked once, when the namespace first resolves it (`engine/effect_options.py`, `engine/pack_catalog.py`, `engine/namespace.py`, ADR-0018)
+- **A live option changes the running effect, never rebuilds it** — rules move a running effect's live **Effect option** with `receipt.set_option`, never by re-issuing `set_effect`; the receipt's `LiveOptions` checks the name and type and clamps the value (`engine/state.py`, `engine/effect_options.py`, ADR-0018)
 - **The lobby's entries are checked at scan** — in a scene that runs the `lobby` Rule pack, each item of its resolved `entries` Setting must name an effect the scene can reach, with options that pass that effect's declaration, or the scan raises `LobbyEntryError`, so a bad entry fails at boot and not when the lobby shows it (`engine/pack_catalog.py`)
 - **Polled parts are order-independent** — no **Polled part** reads another's state within the same poll (`hardware/shared/polled_part.py`, `hardware/shared/device_assembly.py`)
 - **One Reboot path between scenes** — rules never load a scene in-process (`engine/scene.py`, ADR-0005)
@@ -277,7 +277,7 @@ Rules an agent must not break, in every package, `scripts/` included.
 - **One scan** — only the **PackCatalog** scans packs, scenes and sounds, and nothing re-checks a scene's declarations at load time (`engine/pack_catalog.py`)
 - **One boot** — the **Scene boot** is the only boot, for the device, tests and examples; no call site sequences its steps (`app/scene_composition.py`)
 - **Only engine code reaches a `PixelBuffer`'s raw list** — the merge (`engine/effects/merge.py`), the Renderers in `effects.layers` and the pixel outputs (`hardware/`) read and write `PixelBuffer.raw` to skip a call per pixel; pack code uses the item methods, which `packs/tests/test_raw_pixel_seam.py` enforces (`effects/effect.py`, ADR-0019)
-- **A Layer renders a whole frame, into a list its Renderer owns** — a Renderer sizes its float list to the buffer's capacity once and reuses it every frame, so a frame allocates nothing; it may render once per scope key in a frame, at different counts, and the layer fills only the count it is given. Every layer implements `add_to`, so every layer works with every Renderer; a layer overrides the default `fill` only where that saves at least 2% of a frame at 250 pixels (`FlameLayer`, `DriftNoiseLayer`, `ShapeLayer`, `ScrollLayer`, `PulseLayer`, `ProgressLayer`; figures in ADR-0019). No layer has a per-pixel `sample`, and the base `Layer` has no per-pixel fallback (`effects/layers/`, ADR-0019)
+- **A Layer renders a whole frame, into a list its Renderer owns** — a Renderer allocates nothing per frame, and a layer fills only the count it is given; every layer implements `add_to`, so every layer works with every Renderer, and none has a per-pixel `sample` or fallback. A layer overrides the default `fill` only where ADR-0019's measurement justifies it (`effects/layers/`, ADR-0019)
 - **The frame-rate sweep restores `aura-device.json`** — it resizes the device's config per run and always puts the original back (`scripts/frame_rate_sweep.py`)
 - **A Deploy plan is decided once** — carrying it out never re-checks a flag or re-decides what the plan holds (`scripts/deploy.py`)
 
