@@ -157,6 +157,23 @@ def test_a_one_tick_jolt_on_green_light_does_not_count_as_moving(simulation):
     assert simulation.now - last_played_at(player, GREEN_MUSIC) == pytest.approx(0.75, abs=SLACK)
 
 
+def test_motion_exactly_at_the_move_threshold_on_green_light_counts_as_still(simulation):
+    frozen_gravity_no_smoothing = {**GREEN_LIGHT, "gravity_beta": 0.0, "motion_smoothing": 1.0}
+    player = simulation.add_device(
+        "p1",
+        scene="red_light_green_light",
+        setting_overrides=overrides(frozen_gravity_no_smoothing),
+    )
+    reach_green_light(simulation, player)
+    green_started = simulation.now
+    simulation.advance(TICK)
+
+    player.accelerate(2.0, 0.0, AccelerationData.GRAVITY)
+    wait_for(simulation, player, GAME_OVER_STING)
+
+    assert simulation.now - green_started == pytest.approx(0.75, abs=SLACK)
+
+
 def test_green_light_lasts_its_duration(simulation):
     player = simulation.add_device(
         "p1", scene="red_light_green_light", setting_overrides=overrides(GREEN_LIGHT)
