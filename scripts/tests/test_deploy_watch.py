@@ -15,7 +15,6 @@ import serial
 
 from scripts.deploy import CompiledBuild, DeployError, DeployPlan, SourceBuild
 from scripts.deploy_watch import (
-    SerialHandle,
     SplitWriter,
     WatchReason,
     discard_until,
@@ -25,6 +24,7 @@ from scripts.deploy_watch import (
     run_deploy,
     watch_stream,
 )
+from scripts.host_serial import SerialHandle
 from scripts.tests.helpers import FakeToolchain
 
 if TYPE_CHECKING:

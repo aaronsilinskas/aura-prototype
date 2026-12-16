@@ -12,7 +12,7 @@ import pytest
 
 from hardware.circuitpython.usb_cdc_transport import UsbCdcTransport
 from hardware.shared.sd_sync_protocol import Frame, Transport, decode_frame, encode_frame
-from scripts.deploy_watch import SerialHandle
+from scripts.host_serial import SerialHandle
 from scripts.sd_sync_transport import SerialTransport
 
 if TYPE_CHECKING:

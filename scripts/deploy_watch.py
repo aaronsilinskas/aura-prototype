@@ -38,6 +38,7 @@ if not __package__:
 
 from scripts.build import Toolchain
 from scripts.deploy import DEFAULT_MOUNT, DeployPlan, execute_plan, run_deploy_cli
+from scripts.host_serial import SerialHandle, open_serial_with_retry
 from scripts.port_auto_detect import PortAutoDetectError, SerialChannel, find_port
 
 TYPE_CHECKING = False
@@ -45,8 +46,6 @@ if TYPE_CHECKING:
     from serial import Serial
 
 _DEFAULT_BAUD: Final = 115200
-_OPEN_RETRY_SECONDS: Final = 10.0
-_OPEN_RETRY_INTERVAL: Final = 0.5
 _DEFAULT_REBOOT_TIMEOUT: Final = 5.0
 _CIRCUITPYTHON_BANNER: Final = "soft reboot"
 
@@ -170,55 +169,6 @@ def exit_code_for(reason: WatchReason, *, until: str | None) -> int:
             return 0
         case WatchReason.TIMED_OUT | WatchReason.STREAM_ENDED:
             return 0 if until is None else 2
-
-
-def open_serial_with_retry(
-    port: str,
-    baud: int,
-    *,
-    window: float = _OPEN_RETRY_SECONDS,
-    interval: float = _OPEN_RETRY_INTERVAL,
-) -> "Serial":
-    """Open a serial port, retrying for *window* seconds on failure.
-
-    Returns the open ``serial.Serial`` object or raises ``OSError`` if the
-    port cannot be opened within the retry window.
-    """
-    import serial
-
-    deadline = time.monotonic() + window
-    last_exc: Exception | None = None
-    while time.monotonic() < deadline:
-        try:
-            return serial.Serial(port, baud, timeout=0.1)
-        except serial.SerialException as exc:
-            last_exc = exc
-            time.sleep(interval)
-    raise OSError(f"Could not open {port} after {window}s: {last_exc}") from last_exc
-
-
-class SerialHandle:
-    """Mutable holder for the live ``serial.Serial`` connection to *port*.
-
-    On some board/driver combinations (observed on an RP2350 CircuitPython
-    build over macOS's CDC-ACM driver), a read around the reboot boundary
-    raises ``SerialException`` ("device disconnected or multiple access on
-    port?") even though the device never actually leaves the USB bus --
-    reopening the same port immediately afterwards succeeds and the stream
-    resumes normally. ``iter_serial_lines`` swaps ``.ser`` out in place when
-    this happens, so both the pre-banner and post-banner reads in ``main``
-    observe the reconnected handle.
-    """
-
-    __slots__ = ("baud", "port", "ser")
-
-    def __init__(self, ser: "Serial", port: str, baud: int) -> None:
-        self.ser = ser
-        self.port = port
-        self.baud = baud
-
-    def close(self) -> None:
-        self.ser.close()
 
 
 def iter_serial_lines(
