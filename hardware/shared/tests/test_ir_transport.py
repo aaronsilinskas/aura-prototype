@@ -12,11 +12,8 @@ import pytest
 
 from hardware.shared.ir_codecs.base import InfraredDecoder
 from hardware.shared.ir_telemetry import IrTelemetrySnapshot
-from hardware.shared.ir_transport import (
-    PulseReader,
-    PulseWriter,
-    _InfraredReceiver,
-)
+from hardware.shared.ir_transceiver import _InfraredReceiver
+from hardware.shared.ir_transport import PulseReader, PulseWriter
 
 
 def test_pulse_writer_base_raises_not_implemented():
