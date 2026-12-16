@@ -87,7 +87,12 @@ def main(argv: "list[str] | None" = None) -> None:
         print(f"Error: {exc}", file=sys.stderr)
         sys.exit(1)
 
-    transport = open_serial_transport(port)
+    try:
+        transport = open_serial_transport(port)
+    except OSError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        sys.exit(1)
+
     client = build_client(transport)
 
     try:
