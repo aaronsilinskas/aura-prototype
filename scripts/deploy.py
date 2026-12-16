@@ -36,12 +36,12 @@ if not __package__:
 
 from hardware.shared.scene_selection import with_scene_deploy
 from scripts.build import BuildError, MpyCross, Toolchain, VersionError, build
-from scripts.ship_list import MODULE_DIRS, governed_mount_files, ship_list
+from scripts.ship_list import MODULE_DIRS, ShipList, governed_mount_files, ship_list
 
 TYPE_CHECKING = False
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
     from typing import Final
 
 DEFAULT_MOUNT: Final = "/Volumes/CIRCUITPY"
@@ -141,6 +141,11 @@ class DeployPlan:
     scene: str | None
     dry_run: bool
     build_choice: CompiledBuild | SourceBuild
+    ship_list: ShipList
+    placements: Mapping[Path, Path]
+    """Where each module lands: {mount-relative device path: the file copied there}."""
+    prune_every_mpy: bool
+    """Prune every ``.mpy`` under the module directories, since a source deploy ships none."""
 
 
 def plan_deploy(
@@ -191,6 +196,13 @@ def plan_deploy(
             raise DeployError(str(exc)) from exc
         build_choice = CompiledBuild(toolchain)
 
+    listed = ship_list(source_root)
+    if use_source:
+        placements = {entry.source_device: source_root / entry.source for entry in listed.modules}
+    else:
+        staging_root = _staging_root(source_root)
+        placements = {entry.device: staging_root / entry.device for entry in listed.modules}
+
     return DeployPlan(
         example_file=example_file,
         mount=mount,
@@ -198,7 +210,14 @@ def plan_deploy(
         scene=scene,
         dry_run=dry_run,
         build_choice=build_choice,
+        ship_list=listed,
+        placements=placements,
+        prune_every_mpy=use_source,
     )
+
+
+def _staging_root(source_root: Path) -> Path:
+    return source_root / "build"
 
 
 def execute_plan(plan: DeployPlan) -> None:
@@ -211,27 +230,20 @@ def execute_plan(plan: DeployPlan) -> None:
     mount = plan.mount
     source_root = plan.source_root
     dry_run = plan.dry_run
-    listed = ship_list(source_root)
-    entries = listed.modules
 
     compiled_count = 0
     build_choice = plan.build_choice
     if isinstance(build_choice, CompiledBuild):
-        use_source = False
-        staging_root = source_root / "build"
         try:
             build_result = build(
+                plan.ship_list.modules,
                 source_root=source_root,
-                staging_root=staging_root,
+                staging_root=_staging_root(source_root),
                 compile=build_choice.toolchain.compile,
             )
         except BuildError as exc:
             raise DeployError(str(exc)) from exc
         compiled_count = build_result.compiled
-        synced = {entry.device: staging_root / entry.device for entry in entries}
-    else:
-        use_source = True
-        synced = {entry.source_device: source_root / entry.source for entry in entries}
 
     if plan.scene is not None and not dry_run:
         _write_scene(mount, plan.scene)
@@ -245,7 +257,7 @@ def execute_plan(plan: DeployPlan) -> None:
             plan.example_file, mount / "code.py", "code.py", copied, skipped, dry_run, force=True
         )
 
-        boot = listed.boot
+        boot = plan.ship_list.boot
         if boot is not None:
             _sync_file(
                 source_root / boot.source,
@@ -257,11 +269,11 @@ def execute_plan(plan: DeployPlan) -> None:
                 force=True,
             )
 
-    for device, src in synced.items():
+    for device, src in plan.placements.items():
         _sync_file(src, mount / device, str(device), copied, skipped, dry_run)
 
-    for rel in governed_mount_files(mount, use_source):
-        if rel in synced:
+    for rel in governed_mount_files(mount, plan.prune_every_mpy):
+        if rel in plan.placements:
             continue
         pruned.append(mount / rel)
         if dry_run:
