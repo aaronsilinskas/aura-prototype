@@ -9,13 +9,13 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from scripts.ship_list import ShipEntry, ship_list
-
 TYPE_CHECKING = False
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from typing import Final
+
+    from scripts.ship_list import ShipEntry
 
 _HASH_SUFFIX: Final = ".srcsha256"
 
@@ -206,15 +206,15 @@ def _prune_staging(staging_root: Path, produced: set[Path]) -> int:
 
 
 def build(
+    entries: list[ShipEntry],
     source_root: Path,
     staging_root: Path,
     compile: Callable[[Path, Path, str | None], None],
 ) -> BuildResult:
-    """Stage the Ship list's module entries in *staging_root*: compiled as .mpy, raw copied.
+    """Stage *entries*, the Ship list's modules, in *staging_root*: compiled as .mpy, raw copied.
 
     The list's ``boot.py`` entry is not staged; deploy copies it from source beside ``code.py``.
     """
-    entries = ship_list(source_root).modules
     staging_root.mkdir(parents=True, exist_ok=True)
     pruned = _prune_staging(staging_root, {staging_root / entry.device for entry in entries})
 

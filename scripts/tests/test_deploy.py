@@ -92,6 +92,69 @@ def test_source_plan_holds_no_toolchain(tmp_path: Path) -> None:
     assert plan.build_choice == SourceBuild()
 
 
+def test_compiled_plan_places_each_module_at_its_compiled_path_from_the_staging_folder(
+    tmp_path: Path,
+) -> None:
+    make_source_tree(tmp_path)
+
+    plan = plan_deploy(None, tmp_path, tmp_path, toolchain=FakeToolchain())
+
+    staged = tmp_path / "build"
+    assert plan.placements == {
+        Path("app/render.mpy"): staged / "app/render.mpy",
+        Path("engine/timer.mpy"): staged / "engine/timer.mpy",
+        Path("hardware/__init__.mpy"): staged / "hardware/__init__.mpy",
+        Path("hardware/shared/__init__.mpy"): staged / "hardware/shared/__init__.mpy",
+        Path("hardware/shared/matrix_output.mpy"): staged / "hardware/shared/matrix_output.mpy",
+        Path("magic/aura.mpy"): staged / "magic/aura.mpy",
+    }
+
+
+def test_source_plan_places_each_module_at_its_source_path_from_the_repo(
+    tmp_path: Path,
+) -> None:
+    make_source_tree(tmp_path)
+
+    plan = plan_deploy(None, tmp_path, tmp_path, toolchain=FakeToolchain(), use_source=True)
+
+    assert plan.placements == {
+        Path("app/render.py"): tmp_path / "app/render.py",
+        Path("engine/timer.py"): tmp_path / "engine/timer.py",
+        Path("hardware/__init__.py"): tmp_path / "hardware/__init__.py",
+        Path("hardware/shared/__init__.py"): tmp_path / "hardware/shared/__init__.py",
+        Path("hardware/shared/matrix_output.py"): tmp_path / "hardware/shared/matrix_output.py",
+        Path("magic/aura.py"): tmp_path / "magic/aura.py",
+    }
+
+
+@pytest.mark.parametrize(
+    ("use_source", "prunes_every_mpy"), [(False, False), (True, True)], ids=["compiled", "source"]
+)
+def test_only_a_source_plan_prunes_every_mpy(
+    tmp_path: Path, use_source: bool, prunes_every_mpy: bool
+) -> None:
+    plan = plan_deploy(None, tmp_path, tmp_path, toolchain=FakeToolchain(), use_source=use_source)
+
+    assert plan.prune_every_mpy is prunes_every_mpy
+
+
+@pytest.mark.parametrize("use_source", [False, True], ids=["compiled", "source"])
+def test_a_module_added_after_planning_does_not_ship_with_that_plan(
+    tmp_path: Path, use_source: bool
+) -> None:
+    source = tmp_path / "source"
+    source.mkdir()
+    make_source_tree(source)
+    mount = tmp_path / "mount"
+    mount.mkdir()
+    plan = plan_deploy(None, mount, source, toolchain=FakeToolchain(), use_source=use_source)
+    (source / "app" / "late.py").write_text("# late")
+
+    execute_plan(plan)
+
+    assert not list((mount / "app").glob("late.*"))
+
+
 def test_nonexistent_mount_raises_deploy_error(tmp_path: Path) -> None:
     mount = tmp_path / "nonexistent"
 
