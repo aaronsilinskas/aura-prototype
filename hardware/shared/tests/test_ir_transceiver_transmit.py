@@ -1,8 +1,8 @@
 """Transmit-side IR behaviour, observed through InfraredTransceiver.
 
 Every transceiver is built from fake pulse readers and writers. The tests
-assert only on what a caller sees: the pulses each emitter's writer wrote,
-what ``busy`` reports, and what ``update`` receives next.
+assert only on what a caller sees: the pulses each emitter's writer wrote
+and what ``update`` receives next.
 """
 
 from array import array
@@ -154,44 +154,26 @@ def test_update_starts_queued_sends_on_every_emitter_even_with_no_receiver() -> 
         assert factory.writers[emitter].calls == [aura_pulses(b"\x01"), aura_pulses(b"\x02")]
 
 
-def test_busy_is_false_for_an_emitter_that_has_sent_nothing() -> None:
-    transceiver, _, _ = _build(blocking=False)
-
-    assert transceiver.busy(LINE) is False
-
-
-def test_busy_reports_a_write_in_flight_until_the_writer_finishes() -> None:
+def test_a_send_to_an_idle_non_blocking_writer_is_written_at_once() -> None:
     transceiver, writers, _ = _build(blocking=False)
+
     transceiver.send(b"\x01", LINE)
 
-    assert transceiver.busy(LINE) is True
-    assert transceiver.busy(LINE) is True
-
-    writers[LINE].finish()
-    assert transceiver.busy(LINE) is False
+    assert writers[LINE].calls == [aura_pulses(b"\x01")]
 
 
-def test_busy_starts_the_emitters_queued_send_and_reports_it_in_flight() -> None:
+def test_a_write_in_flight_holds_the_next_send_across_updates_until_the_writer_finishes() -> None:
     transceiver, writers, _ = _build(blocking=False)
     transceiver.send(b"\x01", LINE)
     transceiver.send(b"\x02", LINE)
+
+    transceiver.update(0.0)
+    transceiver.update(0.0)
+    assert writers[LINE].calls == [aura_pulses(b"\x01")]
+
     writers[LINE].finish()
-
-    assert transceiver.busy(LINE) is True
+    transceiver.update(0.0)
     assert writers[LINE].calls == [aura_pulses(b"\x01"), aura_pulses(b"\x02")]
-
-
-def test_busy_starts_queued_sends_only_on_the_emitter_it_names() -> None:
-    transceiver, writers, _ = _build(LINE, CONE, blocking=False)
-    for emitter in (LINE, CONE):
-        transceiver.send(b"\x01", emitter)
-        transceiver.send(b"\x02", emitter)
-        writers[emitter].finish()
-
-    transceiver.busy(LINE)
-
-    assert writers[LINE].calls == [aura_pulses(b"\x01"), aura_pulses(b"\x02")]
-    assert writers[CONE].calls == [aura_pulses(b"\x01")]
 
 
 def test_a_write_finished_before_update_releases_the_gate_so_the_next_frame_decodes() -> None:
