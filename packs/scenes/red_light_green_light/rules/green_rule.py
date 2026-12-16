@@ -28,12 +28,7 @@ class RlglGreenRule(PhaseRule):
         motion.reset_gravity()
         motion.last_motion_time = state.total
         motion.ema = 0.0
-        state.effect_controls.set_effect(Scope.NON_AMBIENT, "basic.solid", {"color": 0x00FF00})
-        receipt = state.effect_controls.add_effect(Scope.PERSONAL, "scene.green_light_music", {})
-        rlgl_phase_state(state).music_receipt = receipt
-
-    def on_exit(self, state: GameState) -> None:
-        rlgl_phase_state(state).stop_music()
+        state.effect_controls.set_effect(Scope.NON_AMBIENT, "scene.green_light", {})
 
     def _handle(self, event: InputEvents.Sensors, state: GameState) -> None:
         config = rlgl_config(state)
