@@ -688,7 +688,7 @@ def test_add_effect_start_event_not_delivered_to_out_of_scope_output(pack_tree) 
     assert output_b.handle_event_calls == []
 
 
-def test_composite_scope_effect_sends_one_start_event_per_output_with_all_matching_keys(
+def test_composite_scope_effect_sends_an_output_one_start_event_carrying_all_its_keys(
     pack_tree,
 ) -> None:
     output = SpyEffectOutput(min_resolution=10, scopes=[Scope.PERSONAL, Scope.DIRECTIONAL])
