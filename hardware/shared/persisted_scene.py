@@ -10,7 +10,11 @@ ignored.
 from __future__ import annotations
 
 from engine.log import Logger
-from hardware.shared.scene_selection import SCENE_DEPLOY_TOKEN_KEY, non_empty_string_or_none
+from hardware.shared.scene_selection import (
+    DEFAULT_SCENE_KEY,
+    SCENE_DEPLOY_TOKEN_KEY,
+    non_empty_string_or_none,
+)
 
 TYPE_CHECKING = False
 
@@ -61,7 +65,7 @@ class PersistedScene:
         if not self._store.write(state):
             return
         cleared = "no Persisted scene to clear" if persisted is None else f"cleared {persisted!r}"
-        deployed = boot_mapping.get("default_scene")
+        deployed = boot_mapping.get(DEFAULT_SCENE_KEY)
         self._logger.log(f"scene deploy {token} applied: booting {deployed!r}, {cleared}")
 
     def boot_candidates(self, boot_mapping: dict) -> tuple[str | None, str]:
@@ -79,12 +83,12 @@ class PersistedScene:
                 ``default_scene`` is a non-empty string.
         """
         persisted = non_empty_string_or_none(self._store.get(_SCENE_KEY))
-        default = non_empty_string_or_none(boot_mapping.get("default_scene"))
+        default = non_empty_string_or_none(boot_mapping.get(DEFAULT_SCENE_KEY))
         if default is None or default == persisted:
             if persisted is None:
                 raise ValueError(
                     "no boot scene: neither a Persisted scene (aura-state.json) nor a flash "
-                    + "'default_scene' (aura-boot.json) is set"
+                    + f"{DEFAULT_SCENE_KEY!r} (aura-boot.json) is set"
                 )
             return None, persisted
         return persisted, default
