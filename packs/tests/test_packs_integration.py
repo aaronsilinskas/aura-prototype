@@ -6,7 +6,7 @@ import os
 
 import pytest
 
-from effects.effect import EffectConfig
+from effects.effect import EffectConfig, EffectVerb, PixelBuffer
 from engine.effects.admin import SceneView
 from engine.effects.builder import EffectBuilder
 from engine.effects.manager import EffectManager
@@ -63,8 +63,8 @@ def test_red_light_green_light_scene_local_effect_builders_are_discovered(
     local_effects = scene.local_effect_registry
 
     for effect_name in (
-        "red_light_music",
-        "green_light_music",
+        "red_light",
+        "green_light",
         "warning_sting",
         "game_over_sting",
         "win_sting",
@@ -83,7 +83,7 @@ def test_red_light_green_light_scene_local_audio_only_effects_have_no_pixels(
     scene = scene_registry.get("red_light_green_light")
     local_effects = scene.local_effect_registry
 
-    for effect_name in ("red_light_music", "green_light_music", "game_over_sting", "win_sting"):
+    for effect_name in ("game_over_sting", "win_sting"):
         builder = local_effects.get(effect_name, EffectBuilder)
         config = EffectConfig(resolution=16, options={})
         effect = builder(effect_name, config)
@@ -105,6 +105,28 @@ def test_red_light_green_light_scene_local_warning_sting_effect_has_pixels(
         scene="red_light_green_light",
     )
     assert effect.pixels is not None
+
+
+@pytest.mark.parametrize(
+    ("effect_name", "color", "music"),
+    [
+        ("scene.red_light", 0xFF0000, "scene.red_light_music_start"),
+        ("scene.green_light", 0x00FF00, "scene.green_light_music_start"),
+    ],
+)
+def test_each_rlgl_light_effect_shows_its_color_and_loops_its_music(
+    effect_name: str, color: int, music: str
+) -> None:
+    effect = build_declared(effect_name, scene="red_light_green_light", resolution=4)
+
+    assert effect.pixels is not None
+    effect.pixels.update(0.1)
+    pixels = PixelBuffer(4)
+    effect.pixels.render(pixels)
+    assert list(pixels) == [color] * 4
+    assert effect.audio is not None
+    clip = effect.audio.clips[EffectVerb.START]
+    assert (clip.name, clip.loop) == (music, True)
 
 
 def test_red_light_green_light_scene_json_does_not_list_own_effect_or_rule_packs(
