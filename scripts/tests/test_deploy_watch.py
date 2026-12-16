@@ -1,5 +1,5 @@
 """Tests for deploy_watch: watch_stream, discard_until, exit codes, SplitWriter,
-reading serial lines, and the CLI's deploy step.
+reading serial lines, the CLI's deploy step, and the session.
 """
 
 import io
@@ -22,6 +22,7 @@ from scripts.deploy_watch import (
     iter_serial_lines,
     parse_args,
     run_deploy,
+    run_session,
     watch_stream,
 )
 from scripts.host_serial import SerialHandle
@@ -425,10 +426,15 @@ def test_deploy_watch_runs_as_a_script_file_outside_the_repo_root(tmp_path: Path
 
 
 class FakeSerial:
-    """A serial port whose reads return *reads* in order: bytes, or an exception to raise."""
+    """A serial port whose reads return *reads* in order: bytes, or an exception to raise.
 
-    def __init__(self, *reads: bytes | Exception) -> None:
+    Records each input reset and write in ``events``, which a session test may share
+    with its deploy to check the order of the session's steps.
+    """
+
+    def __init__(self, *reads: bytes | Exception, events: list[str] | None = None) -> None:
         self._reads = list(reads)
+        self.events = [] if events is None else events
 
     @property
     def in_waiting(self) -> int:
@@ -442,6 +448,13 @@ class FakeSerial:
         if isinstance(pending, Exception):
             raise pending
         return pending
+
+    def reset_input_buffer(self) -> None:
+        self.events.append("reset input")
+
+    def write(self, data: bytes) -> int:
+        self.events.append(f"write {data!r}")
+        return len(data)
 
     def close(self) -> None:
         pass
@@ -475,3 +488,91 @@ def test_iter_serial_lines_yields_the_reconnect_marker_once_after_a_failed_read(
     )
 
     assert items == ["soft reboot", "after"]
+
+
+_CTRL_D = "write b'\\x04'"
+
+
+def session(
+    fake: FakeSerial,
+    *,
+    deploy: Callable[[], int] = lambda: 0,
+    until: str | None = "STOP",
+    seconds: float | None = 0.2,
+    out: io.StringIO | None = None,
+    reopen: Callable[[str, int], "Serial"] | None = None,
+) -> int:
+    """Run a session over *fake* with short timeouts; *reopen* fails the test unless given."""
+
+    def no_reopen(port: str, baud: int) -> "Serial":
+        raise AssertionError("the session reopened the port")
+
+    return run_session(
+        SerialHandle(as_serial(fake), "/dev/fake", 115200),
+        deploy,
+        until=until,
+        seconds=seconds,
+        reboot_timeout=0.2,
+        out=out if out is not None else io.StringIO(),
+        reopen=reopen or no_reopen,
+    )
+
+
+def test_session_with_a_failed_deploy_returns_its_code_and_writes_nothing_to_the_port() -> None:
+    fake = FakeSerial(b"soft reboot\n", b"STOP\n")
+
+    rc = session(fake, deploy=lambda: 1)
+
+    assert rc == 1
+    assert fake.events == []
+
+
+def test_session_sends_ctrl_d_after_the_deploy_and_the_input_reset() -> None:
+    events: list[str] = []
+    fake = FakeSerial(b"soft reboot\n", b"STOP\n", events=events)
+
+    def deploy() -> int:
+        events.append("deploy")
+        return 0
+
+    session(fake, deploy=deploy)
+
+    assert events == ["deploy", "reset input", _CTRL_D]
+
+
+def test_session_without_the_soft_reboot_banner_returns_3(capsys) -> None:
+    fake = FakeSerial(b"no banner here\n")
+
+    rc = session(fake)
+
+    assert rc == 3
+    assert capsys.readouterr().err.startswith("Error: soft-reboot banner not seen within 0.2s.")
+
+
+def test_session_watches_from_the_banner_to_the_stop_marker_and_returns_0() -> None:
+    out = io.StringIO()
+    fake = FakeSerial(b"soft reboot\n", b"booting\n", b"STOP\n", b"after\n")
+
+    rc = session(fake, out=out)
+
+    assert rc == 0
+    assert out.getvalue() == "booting\nSTOP\n"
+
+
+def test_session_that_times_out_before_the_stop_marker_returns_2() -> None:
+    fake = FakeSerial(b"soft reboot\n", b"still running\n")
+
+    assert session(fake, seconds=0.05) == 2
+
+
+def test_session_reopens_the_port_after_a_read_error_before_the_banner_and_continues() -> None:
+    reopened: list[tuple[str, int]] = []
+
+    def reopen(port: str, baud: int) -> "Serial":
+        reopened.append((port, baud))
+        return as_serial(FakeSerial(b"STOP\n"))
+
+    rc = session(FakeSerial(serial.SerialException("device disconnected")), reopen=reopen)
+
+    assert rc == 0
+    assert reopened == [("/dev/fake", 115200)]

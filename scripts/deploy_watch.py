@@ -328,6 +328,66 @@ def run_deploy(
     )
 
 
+def run_session(
+    handle: SerialHandle,
+    deploy: Callable[[], int],
+    *,
+    until: str | None,
+    seconds: float | None,
+    reboot_timeout: float,
+    out: TextSink,
+    reopen: "Callable[[str, int], Serial]" = open_serial_with_retry,
+) -> int:
+    """Deploy, reload the device, wait for its banner, then watch; return the exit code.
+
+    Args:
+        handle: The open Console channel port; a failed read reopens it through *reopen*.
+        deploy: Runs the deploy and returns its exit code; a non-zero code ends the
+            session with that code before anything is written to the port.
+        reboot_timeout: Seconds to wait for the soft-reboot banner before returning 3.
+        out: Receives only the device lines after the banner.
+    """
+    rc = deploy()
+    if rc != 0:
+        return rc
+
+    handle.ser.reset_input_buffer()
+
+    # A one-shot example that already finished leaves the board idling at
+    # CircuitPython's "Press any key to enter the REPL" prompt, where a
+    # plain code.py write does not trigger a fresh run. Ctrl-D forces a
+    # soft reload from that prompt; it is a harmless no-op if the board
+    # is instead already mid-run (unread stdin most user code never
+    # checks for).
+    import serial
+
+    try:
+        handle.ser.write(b"\x04")
+    except serial.SerialException:
+        pass  # the reconnect-on-read logic below recovers either way
+
+    found = discard_until(
+        iter_serial_lines(handle, reconnect_marker=_CIRCUITPYTHON_BANNER, reopen=reopen),
+        _CIRCUITPYTHON_BANNER,
+        deadline=time.monotonic() + reboot_timeout,
+    )
+    if not found:
+        print(
+            f"Error: soft-reboot banner not seen within {reboot_timeout}s. "
+            "The device may have hung or missed the reload.",
+            file=sys.stderr,
+        )
+        return exit_code_for(WatchReason.BANNER_MISSING, until=until)
+
+    result = watch_stream(
+        iter_serial_lines(handle, reconnect_marker=_CIRCUITPYTHON_BANNER, reopen=reopen),
+        until=until,
+        timeout=seconds,
+        out=out,
+    )
+    return exit_code_for(result.reason, until=until)
+
+
 def main() -> None:
     args = parse_args()
 
@@ -346,54 +406,20 @@ def main() -> None:
     handle = SerialHandle(ser, port, args.baud)
     output_file = open(args.output, "w") if args.output is not None else None  # noqa: SIM115
     try:
-        rc = run_deploy(args)
-        if rc != 0:
-            sys.exit(rc)
-
-        handle.ser.reset_input_buffer()
-
-        # A one-shot example that already finished leaves the board idling at
-        # CircuitPython's "Press any key to enter the REPL" prompt, where a
-        # plain code.py write does not trigger a fresh run. Ctrl-D forces a
-        # soft reload from that prompt; it is a harmless no-op if the board
-        # is instead already mid-run (unread stdin most user code never
-        # checks for).
-        import serial
-
-        try:
-            handle.ser.write(b"\x04")
-        except serial.SerialException:
-            pass  # the reconnect-on-read logic below recovers either way
-
-        banner_deadline = time.monotonic() + args.reboot_timeout
-        found = discard_until(
-            iter_serial_lines(handle, reconnect_marker=_CIRCUITPYTHON_BANNER),
-            _CIRCUITPYTHON_BANNER,
-            deadline=banner_deadline,
-        )
-        if not found:
-            print(
-                f"Error: soft-reboot banner not seen within {args.reboot_timeout}s. "
-                "The device may have hung or missed the reload.",
-                file=sys.stderr,
-            )
-            sys.exit(exit_code_for(WatchReason.BANNER_MISSING, until=args.until))
-
-        watch_out: TextSink = (
-            SplitWriter(sys.stdout, output_file) if output_file is not None else sys.stdout
-        )
-        result = watch_stream(
-            iter_serial_lines(handle, reconnect_marker=_CIRCUITPYTHON_BANNER),
+        rc = run_session(
+            handle,
+            lambda: run_deploy(args),
             until=args.until,
-            timeout=args.seconds,
-            out=watch_out,
+            seconds=args.seconds,
+            reboot_timeout=args.reboot_timeout,
+            out=SplitWriter(sys.stdout, output_file) if output_file is not None else sys.stdout,
         )
     finally:
         handle.close()
         if output_file is not None:
             output_file.close()
 
-    sys.exit(exit_code_for(result.reason, until=args.until))
+    sys.exit(rc)
 
 
 if __name__ == "__main__":

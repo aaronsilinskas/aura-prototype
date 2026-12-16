@@ -215,6 +215,7 @@ A map of where the major types live. Authoritative term meanings are in [`GLOSSA
 | `LineFramer` | `hardware/shared/sd_sync_protocol.py` | Splits a byte stream into SD-sync frame lines; both live transports frame through it |
 | `UsbCdcTransport` | `hardware/circuitpython/usb_cdc_transport.py` | Live device-side `Transport` |
 | `SerialTransport` | `scripts/sd_sync_transport.py` | Live host-side `Transport` over a host serial port |
+| `open_serial_with_retry` / `SerialHandle` | `scripts/host_serial.py` | Opens a host serial port, retrying transient failures; the handle lets a reader swap in a reopened port. Used by deploy-watch and `SerialTransport` |
 | `find_port` / `SerialChannel` / `PortAutoDetectError` | `scripts/port_auto_detect.py` | **Port auto-detect** |
 | `ship_list` / `ShipList` / `ShipEntry` / `governed_mount_files` | `scripts/ship_list.py` | The **Ship list**; `scripts/build.py` stages it and `scripts/deploy.py` syncs it |
 | `plan_deploy` / `DeployPlan` / `CompiledBuild` / `SourceBuild` / `execute_plan` | `scripts/deploy.py` | The **Deploy plan** and its execution; `run_deploy_cli` is the command-line adapter shared by `main` and deploy-watch |
