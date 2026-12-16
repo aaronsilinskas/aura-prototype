@@ -156,7 +156,6 @@ def test_update_starts_queued_sends_on_every_emitter_even_with_no_receiver() -> 
 
 def test_a_send_to_an_idle_non_blocking_writer_is_written_at_once() -> None:
     transceiver, writers, _ = _build(blocking=False)
-    transceiver.update(0.0)
 
     transceiver.send(b"\x01", LINE)
 

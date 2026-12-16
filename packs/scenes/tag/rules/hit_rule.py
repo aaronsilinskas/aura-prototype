@@ -14,7 +14,7 @@ class TagHitRule(InPhaseRule):
 
     A genuine self-echo (the device's own packet looping back into its
     receiver) never reaches this rule: the IR transmit gate in
-    ``hardware.shared.ir_transport`` suppresses it, so every matching packet
+    ``hardware.shared.ir_transceiver`` suppresses it, so every matching packet
     that arrives here damages.
     """
 

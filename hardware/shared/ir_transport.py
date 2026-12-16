@@ -47,8 +47,8 @@ class PulseReader:
             test fakes) still satisfy the telemetry contract.
     """
 
-    # The IR receive-path telemetry counter this class owns, which
-    # ``_InfraredReceiver.telemetry()`` sums across every reader.
+    # The IR receive-path telemetry counter this class owns, which the IR
+    # receiver sums across every reader.
     OWNED_TELEMETRY_FIELDS = ("buffer_full_on_poll",)
 
     buffer_full_on_poll: int = 0

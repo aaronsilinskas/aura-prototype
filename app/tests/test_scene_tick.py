@@ -119,7 +119,7 @@ def _ir_over(reader: ReplayingPulseReader) -> InfraredTransceiver:
 
 
 def test_a_received_ir_packet_reaches_the_rules_as_ir_received_in_the_same_tick(probe):
-    # Every pulse 200 us long, so the packet decodes with a margin below perfect.
+    # Every pulse 200 µs longer, so the packet decodes with a margin below perfect.
     reader = ReplayingPulseReader([pulse + 200 for pulse in aura_pulses(b"\x01\x02")])
     tick = probe.boot(_hw(probe, ir=_ir_over(reader))).tick
 
@@ -163,23 +163,31 @@ class _CountingPart(PolledPart):
         self.update_count += 1
 
 
-def test_every_polled_part_is_updated_every_tick_even_when_no_event_results(probe):
+def test_the_radio_and_other_polled_parts_are_updated_every_tick_even_when_no_event_results(
+    probe,
+):
     transport = ScriptedRadioTransport()
     part = _CountingPart()
-    hw = _hw(
-        probe,
-        ir=_ir_over(ReplayingPulseReader()),
-        radio=RadioTransceiver(transport),
-        other_polled=(part,),
-    )
+    hw = _hw(probe, radio=RadioTransceiver(transport), other_polled=(part,))
     tick = probe.boot(hw).tick
 
     tick()
     tick()
 
     assert (transport.receive_calls, part.update_count) == (2, 2)
-    assert probe.events(NetworkEvents.IRReceived) == []
     assert probe.events(NetworkEvents.RadioReceived) == []
+
+
+def test_the_ir_drains_its_reader_every_tick_even_when_no_packet_decodes(probe):
+    reader = ReplayingPulseReader()
+    tick = probe.boot(_hw(probe, ir=_ir_over(reader))).tick
+
+    for _ in range(2):
+        reader.load([100, 100, 100])  # too short for any frame: decodes nothing
+        tick()
+        assert reader.read_pulse() is None
+
+    assert probe.events(NetworkEvents.IRReceived) == []
 
 
 def test_the_ir_telemetry_line_prints_at_most_once_per_second_of_scene_time(probe, capsys):
