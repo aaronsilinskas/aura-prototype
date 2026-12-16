@@ -16,31 +16,21 @@ __all__ = ["RadioTransceiver"]
 class RadioTransceiver(PolledPart):
     """Owns the per-tick radio receive poll and the fire-and-forget send.
 
-    Constructed with the same ``radio`` transport seam intended for
-    ``DeviceHardware`` — ``transport`` may be ``None`` on a device with no
-    radio peripheral wired, in which case :meth:`update` and :meth:`send`
-    are both no-ops.
-
     Args:
         transport: Polled every tick in :meth:`update` and written to by
-            :meth:`send`, or ``None`` when no radio is wired.
+            :meth:`send`.
     """
 
     __slots__ = ("_transport", "last_sender", "received")
 
-    def __init__(self, transport: RadioTransport | None) -> None:
+    def __init__(self, transport: RadioTransport) -> None:
         self._transport = transport
         self.received: bytes | None = None
         self.last_sender: int | None = None
 
     def send(self, data: bytes) -> None:
-        """Fire-and-forget *data* over the transport's single channel.
-
-        Silent no-op when no transport is wired, the same way a device with no
-        radio peripheral simply drops game-triggered sends rather than raising.
-        """
-        if self._transport is not None:
-            self._transport.send(data)
+        """Fire-and-forget *data* over the transport's single channel."""
+        self._transport.send(data)
 
     def update(self, elapsed: float) -> None:
         """Poll the transport once and refresh :attr:`received`/:attr:`last_sender`.
@@ -51,11 +41,9 @@ class RadioTransceiver(PolledPart):
 
         Sets :attr:`received` and :attr:`last_sender` together to this
         tick's decoded payload and RadioHead "From" byte, or both to
-        ``None`` when nothing decoded or no transport is wired — never left
-        stale from a previous tick.
+        ``None`` when nothing decoded — never left stale from a previous tick.
         """
-        transport = self._transport
-        packet = transport.receive() if transport is not None else None
+        packet = self._transport.receive()
 
         if packet is None:
             self.received = None

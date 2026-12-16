@@ -10,6 +10,7 @@ from hardware.shared.ir_transceiver import InfraredTransceiver
 from hardware.shared.network_controls import HardwareNetworkControls
 from hardware.shared.radio_transceiver import RadioTransceiver
 from hardware.shared.tests.ir_fakes import EmitterPulseWriter
+from hardware.shared.tests.recording_parts import Transport
 
 
 def _transceiver_with_emitter(emitter: str) -> tuple[InfraredTransceiver, EmitterPulseWriter]:
@@ -55,16 +56,6 @@ def test_send_ir_on_an_unknown_emitter_raises_value_error_naming_it() -> None:
         controls.send_ir(b"x", "laser")
 
 
-class _RecordingRadioTransceiver(RadioTransceiver):
-    """Fake transceiver that just records send() calls."""
-
-    def __init__(self) -> None:
-        self.sent: list[bytes] = []
-
-    def send(self, data: bytes) -> None:
-        self.sent.append(data)
-
-
 def test_send_radio_with_no_radio_raises_missing_capability() -> None:
     controls = HardwareNetworkControls(None)
 
@@ -75,12 +66,12 @@ def test_send_radio_with_no_radio_raises_missing_capability() -> None:
 
 
 def test_hardware_network_controls_send_radio_delegates_to_the_wired_transceiver() -> None:
-    transceiver = _RecordingRadioTransceiver()
-    controls = HardwareNetworkControls(None, radio=transceiver)
+    transport = Transport()
+    controls = HardwareNetworkControls(None, radio=RadioTransceiver(transport))
 
     controls.send_radio(b"\xab\xcd")
 
-    assert transceiver.sent == [b"\xab\xcd"]
+    assert transport.sent == [b"\xab\xcd"]
 
 
 def test_a_state_exposes_the_hardware_network_controls_it_is_given() -> None:

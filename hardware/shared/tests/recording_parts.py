@@ -66,14 +66,23 @@ class Writer(PulseWriter):
 
 
 class Transport(RadioTransport):
-    def __init__(self) -> None:
+    """A ``RadioTransport`` that records sends and replays scripted packets.
+
+    Each ``receive()`` returns the next ``(from_byte, data)`` packet in
+    *packets*, then ``None`` once they run out.
+    """
+
+    def __init__(self, packets: list[tuple[int, bytes]] | None = None) -> None:
         self.sent: list[bytes] = []
+        self.receive_calls = 0
+        self._packets = list(packets) if packets else []
 
     def send(self, data: bytes) -> None:
         self.sent.append(bytes(data))
 
     def receive(self) -> tuple[int, bytes] | None:
-        return None
+        self.receive_calls += 1
+        return self._packets.pop(0) if self._packets else None
 
 
 class RecordingParts(DeviceParts):
