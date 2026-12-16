@@ -12,6 +12,8 @@ from hardware.shared.debounced_buttons import DebouncedButtons
 from hardware.shared.device_hardware import DeviceHardware
 from hardware.shared.polled_part import PolledPart
 from hardware.shared.polled_sensor import PolledSensor
+from hardware.shared.radio_transceiver import RadioTransceiver
+from hardware.shared.tests.recording_parts import ScriptedRadioTransport
 
 
 def _hw(
@@ -127,18 +129,6 @@ class _FakeIr:
         return self.telemetry
 
 
-class _FakeRadio:
-    """RadioTransceiver stand-in: counts polls and exposes one scripted packet."""
-
-    def __init__(self, received: bytes | None = None, last_sender: int = 0) -> None:
-        self.received = received
-        self.last_sender = last_sender
-        self.update_count = 0
-
-    def update(self, elapsed: float) -> None:
-        self.update_count += 1
-
-
 def test_a_received_ir_packet_reaches_the_rules_as_ir_received_in_the_same_tick(probe):
     tick = probe.boot(_hw(probe, ir=_FakeIr(received=b"\x01\x02"))).tick
 
@@ -151,7 +141,8 @@ def test_a_received_ir_packet_reaches_the_rules_as_ir_received_in_the_same_tick(
 
 
 def test_a_received_radio_packet_reaches_the_rules_as_radio_received_in_the_same_tick(probe):
-    tick = probe.boot(_hw(probe, radio=_FakeRadio(received=b"\x09", last_sender=42))).tick
+    radio = RadioTransceiver(ScriptedRadioTransport([(42, b"\x09")]))
+    tick = probe.boot(_hw(probe, radio=radio)).tick
 
     tick()
 
@@ -172,14 +163,15 @@ class _CountingPart(PolledPart):
 
 def test_every_polled_part_is_updated_every_tick_even_when_no_event_results(probe):
     ir = _FakeIr()
-    radio = _FakeRadio()
+    transport = ScriptedRadioTransport()
     part = _CountingPart()
-    tick = probe.boot(_hw(probe, ir=ir, radio=radio, other_polled=(part,))).tick
+    hw = _hw(probe, ir=ir, radio=RadioTransceiver(transport), other_polled=(part,))
+    tick = probe.boot(hw).tick
 
     tick()
     tick()
 
-    assert (ir.update_count, radio.update_count, part.update_count) == (2, 2, 2)
+    assert (ir.update_count, transport.receive_calls, part.update_count) == (2, 2, 2)
     assert probe.events(NetworkEvents.IRReceived) == []
     assert probe.events(NetworkEvents.RadioReceived) == []
 
