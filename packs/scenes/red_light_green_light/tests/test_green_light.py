@@ -11,6 +11,9 @@ import pytest
 
 from app.simulation import TICK, SimulatedDevice, Simulation
 from engine.input import AccelerationData
+from packs.scenes.red_light_green_light.rules.helpers.rlgl_motion import (
+    GREEN_MIN_MOTION_THRESHOLD,
+)
 from packs.scenes.red_light_green_light.tests.helpers import (
     GAME_OVER_STING,
     GREEN,
@@ -168,7 +171,7 @@ def test_motion_exactly_at_the_move_threshold_on_green_light_counts_as_still(sim
     green_started = simulation.now
     simulation.advance(TICK)
 
-    player.accelerate(2.0, 0.0, AccelerationData.GRAVITY)
+    player.accelerate(GREEN_MIN_MOTION_THRESHOLD, 0.0, AccelerationData.GRAVITY)
     wait_for(simulation, player, GAME_OVER_STING)
 
     assert simulation.now - green_started == pytest.approx(0.75, abs=SLACK)

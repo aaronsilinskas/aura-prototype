@@ -91,8 +91,7 @@ class RlglMotion:
 
     def reset_for_green(self, now: float) -> None:
         """Start Green Light: as :meth:`reset_for_red`, and count ``now`` as the last motion."""
-        self._seeded = False
-        self.ema = 0.0
+        self.reset_for_red()
         self.last_motion_time = now
 
     def update(
