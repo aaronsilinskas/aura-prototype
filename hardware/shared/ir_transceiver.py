@@ -441,7 +441,7 @@ class InfraredTransceiver(PolledPart):
     transmitter, so a device never decodes its own self-echo. Everything
     speaks the Aura wire-frame until :meth:`apply_codec`.
 
-    Reach a transmitter only through :meth:`send` and :meth:`busy`;
+    Reach a transmitter only through :meth:`send`;
     :attr:`emitters` and :attr:`receives` say what is wired.
 
     Args:
@@ -516,24 +516,6 @@ class InfraredTransceiver(PolledPart):
         if tx is None:
             raise ValueError(f"No transmitter wired for emitter: {emitter}")
         tx.send(data)
-
-    def busy(self, emitter: str) -> bool:
-        """Pump *emitter*'s transmitter and report whether it is still busy.
-
-        Pumping is scoped to *emitter* alone; :meth:`update` remains the only
-        way to pump every wired transmitter each tick.
-
-        Args:
-            emitter: One of the emitter constants (``LINE``, ``CONE``,
-                ``AREA_OF_EFFECT``).
-
-        Raises:
-            ValueError: If *emitter* is not in the transmitter map.
-        """
-        tx = self._transmitters.get(emitter)
-        if tx is None:
-            raise ValueError(f"No transmitter wired for emitter: {emitter}")
-        return tx.poll()
 
     def update(self, elapsed: float) -> None:
         """Pump every transmitter, then receive — in that order, every tick.

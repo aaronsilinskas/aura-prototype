@@ -137,21 +137,6 @@ def test_transceiver_does_not_expose_transmitters_as_a_public_collection() -> No
     assert not hasattr(transceiver, "transmitters")
 
 
-def test_busy_reports_idle_for_a_blocking_writer() -> None:
-    transceiver = _transceiver_over(writers={LINE: EmitterPulseWriter()})
-
-    transceiver.send(b"\xab", LINE)
-
-    assert transceiver.busy(LINE) is False
-
-
-def test_busy_raises_for_unwired_emitter() -> None:
-    transceiver = _transceiver_over(writers={LINE: EmitterPulseWriter()})
-
-    with pytest.raises(ValueError, match="No transmitter wired for emitter: cone"):
-        transceiver.busy(CONE)
-
-
 @pytest.mark.parametrize("reader_count", [0, 1])
 def test_update_starts_every_emitters_queued_send_once_its_writer_finishes(
     reader_count,
