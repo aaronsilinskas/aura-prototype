@@ -1,8 +1,7 @@
-"""IR transport layer.
+"""IR transport ports.
 
-Provides the public ``PulseReader`` / ``PulseWriter`` ports the platform
-adapters implement, and the module-private transmitter, receiver and IR
-transmit gate that only ``InfraredTransceiver`` builds and drives.
+Provides the ``PulseReader`` / ``PulseWriter`` ports the platform adapters
+implement and ``InfraredTransceiver`` drives.
 
 ``PulseReader`` and ``PulseWriter`` are plain base classes (ADR-0012).
 """

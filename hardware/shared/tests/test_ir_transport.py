@@ -1,18 +1,9 @@
-"""Behaviour-driven tests for the Aura IR transport layer.
-
-Covers:
-- PulseReader / PulseWriter port contracts
-- IR telemetry field ownership (receive behaviour is tested through the
-  transceiver in test_ir_transceiver_receive.py)
-"""
+"""Contract tests for the ``PulseReader`` and ``PulseWriter`` ports."""
 
 from array import array
 
 import pytest
 
-from hardware.shared.ir_codecs.base import InfraredDecoder
-from hardware.shared.ir_telemetry import IrTelemetrySnapshot
-from hardware.shared.ir_transceiver import _InfraredReceiver
 from hardware.shared.ir_transport import PulseReader, PulseWriter
 
 
@@ -32,25 +23,3 @@ def test_pulse_writer_base_is_busy_raises_not_implemented():
     writer = PulseWriter()
     with pytest.raises(NotImplementedError):
         writer.is_busy()
-
-
-def test_ir_telemetry_field_ownership_partitions_every_snapshot_field_with_no_overlap():
-    """Each IrTelemetrySnapshot field has exactly one declared owner —
-    InfraredDecoder, PulseReader, or the receiver. A counter with no
-    owner (missing from the union) or two owners (present in more than one
-    tuple) fails this test.
-    """
-    # Receiver seam: the receiver's own field tuple has no transceiver route,
-    # and an overlap would silently overwrite a counter in the telemetry line.
-    owned_field_tuples = [
-        InfraredDecoder.OWNED_TELEMETRY_FIELDS,
-        PulseReader.OWNED_TELEMETRY_FIELDS,
-        _InfraredReceiver.OWNED_TELEMETRY_FIELDS,
-    ]
-
-    union: set[str] = set()
-    for fields in owned_field_tuples:
-        assert union.isdisjoint(fields), f"{fields} overlaps an already-claimed field"
-        union.update(fields)
-
-    assert union == set(IrTelemetrySnapshot.FIELDS)

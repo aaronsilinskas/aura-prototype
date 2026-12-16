@@ -1,12 +1,15 @@
-"""Behaviour-driven tests for the pure IR receive-path telemetry summary."""
+"""Behaviour-driven tests for the IR receive-path telemetry and its counter owners."""
 
 import tracemalloc
 
+from hardware.shared.ir_codecs.base import InfraredDecoder
 from hardware.shared.ir_telemetry import (
     IrTelemetryGate,
     IrTelemetrySnapshot,
     format_ir_telemetry_line,
 )
+from hardware.shared.ir_transceiver import _InfraredReceiver
+from hardware.shared.ir_transport import PulseReader
 
 
 def _snapshot(**overrides) -> IrTelemetrySnapshot:
@@ -106,3 +109,25 @@ def test_gate_poll_allocates_nothing_when_unchanged():
         if "ir_telemetry.py" in stat.traceback[0].filename and stat.size_diff > 0
     ]
     assert not diff, f"Unexpected allocations in ir_telemetry.py during unchanged poll: {diff}"
+
+
+def test_ir_telemetry_field_ownership_partitions_every_snapshot_field_with_no_overlap():
+    """Each IrTelemetrySnapshot field has exactly one declared owner —
+    InfraredDecoder, PulseReader, or the receiver. A counter with no
+    owner (missing from the union) or two owners (present in more than one
+    tuple) fails this test.
+    """
+    # Receiver seam: the receiver's own field tuple has no transceiver route,
+    # and an overlap would silently overwrite a counter in the telemetry line.
+    owned_field_tuples = [
+        InfraredDecoder.OWNED_TELEMETRY_FIELDS,
+        PulseReader.OWNED_TELEMETRY_FIELDS,
+        _InfraredReceiver.OWNED_TELEMETRY_FIELDS,
+    ]
+
+    union: set[str] = set()
+    for fields in owned_field_tuples:
+        assert union.isdisjoint(fields), f"{fields} overlaps an already-claimed field"
+        union.update(fields)
+
+    assert union == set(IrTelemetrySnapshot.FIELDS)
