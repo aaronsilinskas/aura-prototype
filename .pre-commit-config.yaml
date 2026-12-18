@@ -16,6 +16,12 @@ repos:
       - id: check-dependabot
   - repo: local
     hooks:
+      - id: leak-check
+        name: leak check
+        entry: sh .leak-check/staged.sh
+        language: system
+        pass_filenames: false
+        always_run: true
       # ruff runs from the uv environment, so commits and CI use the one version in uv.lock.
       # --force-exclude applies pyproject.toml's exclude to the files pre-commit passes.
       - id: ruff-check
