@@ -22,7 +22,7 @@ Single-context: root `GLOSSARY.md` (canonical terms + what to avoid), `docs/doma
 - **Main checkout**: the maintainer's usually holds unrelated uncommitted work (KiCad files under `electronics/`, drafts in progress).
 - **Coding standards**: `CODING_STANDARDS.md`.
 - **Ticket worktrees**: `tools/mpy-cross` is git-ignored, so a new worktree lacks it. Symlink it from the main checkout into each new ticket worktree, so `scripts/build.py` finds it.
-- **Leak check**: the `leak-check` pre-commit hook runs `.leak-check/staged.sh`, a copy of the `leak-check` skill's script; update it by rerunning that skill's install, never by hand. It needs the maintainer's private setup and refuses every commit without it, so a contributor without that setup commits with `SKIP=leak-check`.
+- **Leak check**: the `leak-check` pre-commit hook runs `.leak-check/staged.sh`, a copy of the `leak-check` skill's script; update it by rerunning that skill's install, never by hand. It needs the maintainer's private setup and refuses a commit without it.
 - **Dependency bumps**: arrive as weekly Dependabot PRs; `.github/dependabot.yml` says what it covers and how bumps are grouped. Don't bump those dependencies in a feature change; review and merge the Dependabot PR. Bump by hand what it skips: versions under a workflow step's `with:`, and `circuitpython-stubs` together with the device firmware.
 
 ## Working on aura with an agent
