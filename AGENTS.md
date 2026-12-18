@@ -21,6 +21,7 @@ Single-context: root `GLOSSARY.md` (canonical terms + what to avoid), `docs/doma
 - **Check command**: `bash scripts/check.sh`. It syncs the uv environment, runs every hook in `.pre-commit-config.yaml` on all files except `no-commit-to-branch`, then `uv run pytest -q`. CI runs it on every PR and push to `main`.
 - **Main checkout**: the maintainer's usually holds unrelated uncommitted work (KiCad files under `electronics/`, drafts in progress).
 - **Coding standards**: `CODING_STANDARDS.md`.
+- **Ticket worktrees**: `tools/mpy-cross` is git-ignored, so a new worktree lacks it. Symlink it from the main checkout into each new ticket worktree, so `scripts/build.py` finds it.
 - **Dependency bumps**: arrive as weekly Dependabot PRs; `.github/dependabot.yml` says what it covers and how bumps are grouped. Don't bump those dependencies in a feature change; review and merge the Dependabot PR. Bump by hand what it skips: versions under a workflow step's `with:`, and `circuitpython-stubs` together with the device firmware.
 
 ## Working on aura with an agent
