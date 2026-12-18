@@ -286,4 +286,4 @@ Rules an agent must not break, in every package, `scripts/` included.
 
 ## Tests
 
-Tests live in `tests/` folders beside the code they cover. Run with `uv run pytest`, or the full check (hooks, then tests) with `bash scripts/check.sh`. All must pass before commit. `.pre-commit-config.yaml` lists the pre-commit hooks.
+Tests live in `tests/` folders beside the code they cover. Run with `uv run pytest`, or the full check (the hooks CI can run, then tests) with `bash scripts/check.sh`. All must pass before commit. `.pre-commit-config.yaml` lists the pre-commit hooks.
