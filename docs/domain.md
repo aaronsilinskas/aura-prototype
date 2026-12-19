@@ -145,10 +145,10 @@ A map of where the major types live. Authoritative term meanings are in [`GLOSSA
 | `EffectManager` | `engine/effects/manager.py` | Concrete `EffectControls` + `EffectAdmin`; routes effects to outputs by scope |
 | `EffectOutput` | `engine/effects/output.py` | Abstract hardware output port |
 | `EffectBuilder` | `engine/effects/builder.py` | Builds one effect item's `Effect`; each effect item exports one as `BUILD` |
-| `ComposedEffectBuilder` | `engine/effects/builder.py` | Wrapper `EffectBuilder`: a base effect, named by its qualified name and given fixed options (checked when the namespace first resolves it), plus declared audio and haptic |
-| `EffectReceipt` | `engine/state.py` | Handle for a running effect; `stop`, clamped `brightness`/`loudness` controls, and `set_option` for a live **Effect option** |
-| `LiveOptions` | `engine/effect_options.py` | A built effect's live options, held by its receipt: checks a `set_option` value against the declaration, then sets it on the effect's pixels |
-| `ScopeValue` / `Scope` | `engine/state.py` | Output-agnostic routing keys (see glossary) |
+| `ComposedEffectBuilder` | `engine/effects/builder.py` | Wrapper `EffectBuilder` that composes a base effect with fixed options, audio and haptic |
+| `EffectReceipt` | `engine/state.py` | The **EffectReceipt** |
+| `LiveOptions` | `engine/effect_options.py` | A built effect's live **Effect options**, held by its receipt |
+| `ScopeValue` / `Scope` | `engine/state.py` | The **Scope** keys |
 | `NetworkControls` | `engine/state.py` | Rule-facing send-only network seam |
 | `ActiveSceneNamespace` | `engine/namespace.py` | The **Active scene namespace** |
 | `ResolvedClip` | `effects/effect.py` | A declared `AudioPlaybackConfig` plus its resolved path, carried on `EffectEvent` |
@@ -156,8 +156,8 @@ A map of where the major types live. Authoritative term meanings are in [`GLOSSA
 | `SceneRun` | `engine/state.py` | One run of a scene: its `GameState` and rules; the only dispatcher of the scene's queued events |
 | `Capabilities` | `engine/capabilities.py` | Read-only view of the device's **Capabilities** that rules ask |
 | `Settings` | `engine/settings.py` | One scene's resolved **Settings**, built by the catalog scan |
-| `SettingDeclaration` / `OptionDeclaration` | `engine/settings.py` | One declared **Setting**; an **Effect option**'s declaration adds `min`, `max` and `live` (ADR-0018) |
-| `EffectOptionError` | `engine/effect_options.py` | The **EffectOptionError**: `set_effect`/`add_effect` found an undeclared, mistyped or missing required option, or `set_option` one that is not live or mistyped |
+| `SettingDeclaration` / `OptionDeclaration` | `engine/settings.py` | One declared **Setting** or **Effect option** (ADR-0018) |
+| `EffectOptionError` | `engine/effect_options.py` | The **EffectOptionError** |
 | `GameRule` | `engine/engine.py` | Base class of every rule |
 | `Scene` | `engine/scene.py` | The **Scene** record, built once by the scan |
 | `SceneControls` | `engine/state.py` | Rule-facing scene-transition seam (ADR-0005) |
@@ -172,8 +172,8 @@ A map of where the major types live. Authoritative term meanings are in [`GLOSSA
 | `PackCatalog` | `engine/pack_catalog.py` | The **PackCatalog**: the product of one scan of every **Pack root** |
 | `SceneRegistry` | `engine/scene.py` | The **SceneRegistry** |
 | `UnknownCapabilityError` / `MissingCapabilityError` | `engine/capabilities.py` | The **Capability errors** |
-| `EffectOptionDeclarationError` / `ReservedOptionError` | `engine/pack_catalog.py` | **PackScanError**s for a bad Effect option declaration in `effects.json` or `scene.json`, and for one of the reserved `level` |
-| `LobbyEntryError` | `engine/pack_catalog.py` | **PackScanError** for a lobby `entries` item that names no effect the scene can reach, or whose options fail its declaration |
+| `EffectOptionDeclarationError` / `ReservedOptionError` | `engine/pack_catalog.py` | **PackScanError**s for a bad **Effect option** declaration, and for a declared reserved `level` |
+| `LobbyEntryError` | `engine/pack_catalog.py` | **PackScanError** for a bad lobby `entries` item (see the lobby constraint) |
 | `Event` / `EventGroup` | `engine/events.py` | Named events grouped by category |
 | `Timer` | `engine/timer.py` | The **Timer** |
 | `Aura` | `magic/aura.py` | A player/object's magic pool + active `Spells` collection |
@@ -253,8 +253,8 @@ Rules an agent must not break, in every package, `scripts/` included.
 - **Capabilities are checked for the scene about to run** — never for every installed scene at scan, and against what **Device assembly** built, never against `DeviceConfig` (`engine/capabilities.py`, `engine/scene.py`, ADR-0004)
 - **A parsed `DeviceConfig` never changes** — narrow it with `isolate`, the one derivation, or parse a different mapping again; every config then satisfies its `NeoPixelCurrentBudgetConfig` (`hardware/shared/device_config.py`)
 - **Settings are read-only after the scan** — rules read them through the `Settings` view, never through `GameState`'s `get`/`set` (`engine/settings.py`, ADR-0003)
-- **Effect options are checked when an effect starts, never per frame** — the scan rejects a bad option declaration in `effects.json` or `scene.json`, and `set_effect`/`add_effect` check, clamp and default a rule's options before the builder runs, so a builder reads each option with no default of its own. `level` is reserved and accepted by every effect; `brightness` and `loudness` are receipt fields, not options. A wrapper effect (`ComposedEffectBuilder`) declares only the options it exposes, and its fixed base options are checked once, when the namespace first resolves it (`engine/effect_options.py`, `engine/pack_catalog.py`, `engine/namespace.py`, ADR-0018)
-- **A live option changes the running effect, never rebuilds it** — rules move a running effect's live **Effect option** with `receipt.set_option`, never by re-issuing `set_effect`; the receipt's `LiveOptions` checks the name and type and clamps the value (`engine/state.py`, `engine/effect_options.py`, ADR-0018)
+- **Effect options are checked when an effect starts, never per frame** — the scan rejects a bad declaration and `set_effect`/`add_effect` check a rule's options before the builder runs, so a builder reads each option with no default of its own. `level` is reserved and accepted by every effect; `brightness` and `loudness` are receipt fields, not options. A `ComposedEffectBuilder`'s fixed base options are checked once, when the namespace first resolves it (`engine/effect_options.py`, `engine/pack_catalog.py`, `engine/namespace.py`, ADR-0018)
+- **A live option changes the running effect, never rebuilds it** — rules move a running effect's live **Effect option** with `receipt.set_option`, never by re-issuing `set_effect` (`engine/state.py`, `engine/effect_options.py`, ADR-0018)
 - **The lobby's entries are checked at scan** — in a scene that runs the `lobby` Rule pack, each item of its resolved `entries` Setting must name an effect the scene can reach, with options that pass that effect's declaration, or the scan raises `LobbyEntryError`, so a bad entry fails at boot and not when the lobby shows it (`engine/pack_catalog.py`)
 - **Polled parts are order-independent** — no **Polled part** reads another's state within the same poll (`hardware/shared/polled_part.py`, `hardware/shared/device_assembly.py`)
 - **One Reboot path between scenes** — rules never load a scene in-process (`engine/scene.py`, ADR-0005)
