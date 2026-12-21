@@ -17,7 +17,7 @@ dev = [
     # Bump both together.
     "circuitpython-stubs==11.0.0",
     "import-linter>=2.3",
-    "mypy==2.4.1",
+    "mypy==2.5.0",
     # mpy-cross is NOT on PyPI for CircuitPython — the PyPI package is MicroPython's.
     # Download the CircuitPython binary via: scripts/setup_mpy_cross.sh
     # Binary lands at tools/mpy-cross (gitignored). Bump version with CircuitPython upgrades.
