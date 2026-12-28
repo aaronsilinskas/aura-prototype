@@ -63,7 +63,7 @@ magic/            Spell and aura game logic (CircuitPython/MicroPython-safe)
   spell/          Individual spell implementations
 
 packs/            Game-specific packs loaded at runtime (CircuitPython/MicroPython-safe)
-  effects/        Shared, versioned effect packs (basic, elements) — each with an effects.json manifest
+  effects/        Shared, versioned effect packs, each with an effects.json manifest
   rules/          Shared, versioned rule packs, each with a rules.json manifest
   scenes/         Scene definitions; each has a scene.json and optional scene-local
                   effects/, rules/ and sounds/ subdirs
@@ -125,7 +125,7 @@ A map of where the major types live. Authoritative term meanings are in [`GLOSSA
 
 | Type | Lives in | Role |
 |------|----------|------|
-| `EffectConfig` | `effects/effect.py` | Resolution, options, and listeners for one render pass |
+| `EffectConfig` | `effects/effect.py` | The **EffectConfig** |
 | `PixelBuffer` | `effects/effect.py` | In-memory pixel buffer of packed RGB values |
 | `EffectVerb` | `effects/effect.py` | Key for an effect's clips and patterns; the engine owns `START`/`STOP`, and each effect declares its own custom verbs |
 | `Effect` | `effects/effect.py` | The **Effect**; builders return plain instances |
@@ -139,8 +139,8 @@ A map of where the major types live. Authoritative term meanings are in [`GLOSSA
 | `ProgressRenderer` | `effects/layers/progress_renderer.py` | Progress fill in one raw RGB color, no palette; `progress` and `color` are live |
 | `Palette` / `PaletteLUT256` | `effects/palette.py` | Maps a float in [0,1] to a packed RGB color; the LUT variant is pre-computed |
 | `Shape` | `effects/shape.py` | Factory for `EffectShapeFunc` callables (gradient, sine, checkers, …) |
-| `EffectControls` | `engine/state.py` | Rule-facing effect seam |
-| `EffectAdmin` | `engine/effects/admin.py` | Scene-transition seam, reserved for `SceneManager` |
+| `EffectControls` | `engine/state.py` | The **EffectControls** seam |
+| `EffectAdmin` | `engine/effects/admin.py` | The **EffectAdmin** seam |
 | `SceneView` | `engine/effects/admin.py` | The **Scene view** each `EffectAdmin` step installs |
 | `EffectManager` | `engine/effects/manager.py` | Concrete `EffectControls` + `EffectAdmin`; routes effects to outputs by scope |
 | `EffectOutput` | `engine/effects/output.py` | Abstract hardware output port |
@@ -149,20 +149,20 @@ A map of where the major types live. Authoritative term meanings are in [`GLOSSA
 | `EffectReceipt` | `engine/state.py` | The **EffectReceipt** |
 | `LiveOptions` | `engine/effect_options.py` | A built effect's live **Effect options**, held by its receipt |
 | `ScopeValue` / `Scope` | `engine/state.py` | The **Scope** keys |
-| `NetworkControls` | `engine/state.py` | Rule-facing send-only network seam |
+| `NetworkControls` | `engine/state.py` | The **NetworkControls** seam |
 | `ActiveSceneNamespace` | `engine/namespace.py` | The **Active scene namespace** |
 | `ResolvedClip` | `effects/effect.py` | A declared `AudioPlaybackConfig` plus its resolved path, carried on `EffectEvent` |
 | `GameState` | `engine/state.py` | The **GameState** each rule handler receives |
-| `SceneRun` | `engine/state.py` | One run of a scene: its `GameState` and rules; the only dispatcher of the scene's queued events |
+| `SceneRun` | `engine/state.py` | The **SceneRun** |
 | `Capabilities` | `engine/capabilities.py` | Read-only view of the device's **Capabilities** that rules ask |
 | `Settings` | `engine/settings.py` | One scene's resolved **Settings**, built by the catalog scan |
 | `SettingDeclaration` / `OptionDeclaration` | `engine/settings.py` | One declared **Setting** or **Effect option** (ADR-0018) |
 | `EffectOptionError` | `engine/effect_options.py` | The **EffectOptionError** |
 | `GameRule` | `engine/engine.py` | Base class of every rule |
 | `Scene` | `engine/scene.py` | The **Scene** record, built once by the scan |
-| `SceneControls` | `engine/state.py` | Rule-facing scene-transition seam (ADR-0005) |
-| `SceneManager` | `engine/scene.py` | The live `SceneControls`: owns the scene stack and drives each transition |
-| `SceneRuntime` | `engine/scene_runtime.py` | The **SceneRuntime**: the namespace, `EffectManager` and `SceneManager` as one matched set |
+| `SceneControls` | `engine/state.py` | The **SceneControls** seam (ADR-0005) |
+| `SceneManager` | `engine/scene.py` | The **SceneManager**, the live `SceneControls` |
+| `SceneRuntime` | `engine/scene_runtime.py` | The **SceneRuntime** |
 | `SceneReboot` | `engine/state.py` | Board-free port `SceneManager` reboots through; live adapter `DeviceSceneReboot` |
 | `PhaseKey` / `PhaseMachine` | `engine/phase.py` | The **PhaseKey** and the **PhaseMachine** |
 | `PhaseSlot` | `engine/phase.py` | The **PhaseSlot** |
@@ -271,6 +271,7 @@ Rules an agent must not break, in every package, `scripts/` included.
 - **One codec per boot, one decoder per reader** — the **Scene boot** applies the booted scene's **Wire-frame codec** once, before the first tick, and an **Overlay** or pop never swaps it; codecs travel as classes, so no two IR readers share a decoder (`app/scene_composition.py`, `hardware/shared/ir_transceiver.py`)
 - **One IR emitter set** — `IR_EMITTERS` in `engine/network.py` is the emitter set; derive from it, never restate it (`hardware/shared/device_config.py`, `hardware/shared/device_assembly.py`)
 - **Scene transitions reach effects only through `EffectAdmin`** — a `GameRule` never calls one of its steps, and `SceneManager` never routes transition calls through `EffectControls` (`engine/effects/admin.py`, `engine/scene.py`)
+- **Gated receive drains but never decodes** — while the **IR transmit gate** signals emission, the receiver still drains every pulse from the reader, so its buffer never overflows, and decodes none of them (`hardware/shared/ir_transceiver.py`)
 - **Self-echo is gated in hardware** — the **IR transmit gate** suppresses a device's own IR pulses; no scene or rule does (`hardware/shared/ir_transceiver.py`)
 - **Build and deploy follow the Ship list** — neither step excludes or places a file of its own (`scripts/ship_list.py`, `scripts/build.py`, `scripts/deploy.py`)
 - **The device runs in internal SRAM** — `run_scene` imports the app, builds the hardware and runs the boot inside `microcontroller.internal_memory`, so its imports stay inside that block, never at module level; a full SRAM raises `MemoryError` there instead of spilling into PSRAM (`app/run_scene.py`, `docs/perf/frame-rate.md`)
