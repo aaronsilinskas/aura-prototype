@@ -174,7 +174,7 @@ def exit_code_for(reason: WatchReason, *, until: str | None) -> int:
 def iter_serial_lines(
     handle: SerialHandle,
     *,
-    reconnect_marker: Callable[[], str | None] = lambda: None,
+    get_reconnect_marker: Callable[[], str | None] = lambda: None,
     reopen: "Callable[[str, int], Serial]" = open_serial_with_retry,
 ) -> Iterator[str | None]:
     """Yield text lines from *handle*, or ``None`` when no data is available.
@@ -184,12 +184,7 @@ def iter_serial_lines(
     Reopens the connection with *reopen* (see ``SerialHandle``) if a read raises instead of
     propagating the error -- the glitch this works around tends to land right
     on the reboot boundary and can consume whatever the device was mid-write
-    on, which is often the very banner line a caller is scanning for. Right
-    after each successful reopen, the value *reconnect_marker* returns is
-    yielded once. While a caller is scanning, it should return the banner, so
-    the caller doesn't stall waiting for a line that was lost in the same
-    glitch. At any other time it should return ``None``, because a consumer
-    can't tell a marker from a line the device printed.
+    on, which is often the very banner line a caller is scanning for.
 
     Reads with ``.read()`` and splits lines itself rather than using
     ``pyserial``'s inherited ``readline()``: ``Serial`` subclasses
@@ -200,6 +195,12 @@ def iter_serial_lines(
     writes on the device arrive close together. Buffering locally guarantees
     every byte read is either emitted in a line or held over for the next
     one.
+
+    Args:
+        get_reconnect_marker: Called after each successful reopen; its result is
+            yielded once. Return the line a caller is scanning for, so the caller
+            doesn't stall if the glitch lost it, and ``None`` at any other time: a
+            consumer can't tell a marker from a line the device printed.
     """
     import serial
 
@@ -211,7 +212,7 @@ def iter_serial_lines(
             handle.ser.close()
             handle.ser = reopen(handle.port, handle.baud)
             buffer.clear()
-            yield reconnect_marker()
+            yield get_reconnect_marker()
             continue
         if not chunk:
             yield None
@@ -345,9 +346,9 @@ def deploy_and_capture(
 
     A non-zero code from ``deploy`` is returned before anything is written to the
     port. A banner missing after ``reboot_timeout`` seconds returns 3. A failed read
-    reopens the port through ``reopen``. Before the banner, a reopen counts as the
-    banner, which the failure may have lost; after it, a reopen adds nothing to
-    ``out`` and never matches ``until``.
+    reopens the port through ``reopen``. Within the banner wait, a reopen counts as
+    the banner, which the failure may have lost; after the banner, a reopen adds
+    nothing to ``out`` and never matches ``until``.
 
     Args:
         handle: The open Console channel port.
@@ -374,12 +375,12 @@ def deploy_and_capture(
         pass  # the reconnect-on-read logic below recovers either way
 
     awaiting_banner = True
+
+    def banner_while_awaited() -> str | None:
+        return _CIRCUITPYTHON_BANNER if awaiting_banner else None
+
     # Shared so bytes read with the banner reach the watch.
-    lines = iter_serial_lines(
-        handle,
-        reconnect_marker=lambda: _CIRCUITPYTHON_BANNER if awaiting_banner else None,
-        reopen=reopen,
-    )
+    lines = iter_serial_lines(handle, get_reconnect_marker=banner_while_awaited, reopen=reopen)
     found = discard_until(
         lines,
         _CIRCUITPYTHON_BANNER,
