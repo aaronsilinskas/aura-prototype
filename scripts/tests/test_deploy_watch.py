@@ -483,7 +483,7 @@ def test_iter_serial_lines_yields_the_reconnect_marker_once_after_a_failed_read(
     items = first_items(
         handle,
         2,
-        reconnect_marker="soft reboot",
+        reconnect_marker=lambda: "soft reboot",
         reopen=lambda port, baud: as_serial(reopened),
     )
 
@@ -607,6 +607,36 @@ def test_deploy_and_capture_reopens_after_a_read_error_before_the_banner_and_con
 
     assert rc == 0
     assert reopened == [("/dev/fake", 115200)]
+
+
+def test_deploy_and_capture_echoes_only_device_lines_across_a_reopen_after_the_banner() -> None:
+    out = io.StringIO()
+    fake = FakeSerial(b"soft reboot\nbooting\n", serial.SerialException("device disconnected"))
+
+    capture(fake, out=out, reopen=lambda port, baud: as_serial(FakeSerial(b"STOP\n")))
+
+    assert out.getvalue() == "booting\nSTOP\n"
+
+
+def test_deploy_and_capture_does_not_match_a_stop_marker_on_a_reopen_after_the_banner() -> None:
+    fake = FakeSerial(b"soft reboot\n", serial.SerialException("device disconnected"))
+
+    rc = capture(
+        fake, until="reboot", seconds=0.05, reopen=lambda port, baud: as_serial(FakeSerial())
+    )
+
+    assert rc == 2
+
+
+def test_deploy_and_capture_matches_banner_text_the_device_prints_after_a_reopen() -> None:
+    out = io.StringIO()
+    fake = FakeSerial(b"soft reboot\n", serial.SerialException("device disconnected"))
+    reopened = FakeSerial(b"booting\n", b"soft reboot\n", b"after\n")
+
+    rc = capture(fake, until="reboot", out=out, reopen=lambda port, baud: as_serial(reopened))
+
+    assert rc == 0
+    assert out.getvalue() == "booting\nsoft reboot\n"
 
 
 def test_deploy_and_capture_that_times_out_without_a_stop_marker_returns_0() -> None:
