@@ -195,7 +195,7 @@ The installed **Scenes**, keyed by name: built from the scenes the **PackCatalog
 _Avoid_: a second way to add scenes (an in-memory factory, a `register` call); copying a **Scene** on lookup; changing a scene's Settings after the scan (pass **Setting overrides** to the catalog scan); importing codec classes here (the engine stores only the name — see **Wire-frame codec**)
 
 ### SceneControls
-The scene-transition seam rules use: lay on an **Overlay**, pop it, **Reboot** into a scene or the previous one, and ask whether the device can run a scene. `SceneManager` is the live implementation. The **Scene boot** hands the same seam to the **Simulation test harness** and the reboot example, which use it as a rule would. Every transition into a scene first checks its **Required capabilities** against the device, and rules can ask whether the device can run a scene before offering it.
+The scene-transition seam rules use: lay on an **Overlay**, pop it, **Reboot** into a scene or the previous one, and ask whether the device can run a scene. `SceneManager` is the live implementation. Every transition into a scene first checks its **Required capabilities** against the device, and rules can ask whether the device can run a scene before offering it.
 _Avoid_: a rule-facing `load` (a rule changes scene by **Reboot**, which starts the new scene clean)
 
 ### Overlay
@@ -212,7 +212,7 @@ _Avoid_: calling an **Overlay** a scene switch (the covered scene is still the d
 
 ### Persisted scene
 The scene a device's card names in `aura-state.json`, with its `return_to` companion, written by a **Reboot** under the reserved `persisted_scene.` key prefix. On boot it outranks the flash `default_scene`; a `deploy.py --scene` deploy clears it once, through a new **Scene deploy token**. One the device doesn't know, or lacks the **Required capabilities** for, is skipped at boot, left on the card, and logged; a `return_to` the device doesn't know counts as none recorded.
-_Avoid_: "saved scene", "override" for it; clearing it because this device cannot run or doesn't know it (the card may go back to a prop that can); expecting it to name the running scene right after a `--scene` deploy (the card names none until the next Reboot); treating it as host-authored (only the device writes it); writing game data under the `persisted_scene.` prefix; reading meaning into an older card's unprefixed `scene` / `return_to` keys (they are inert)
+_Avoid_: "saved scene", "override" for it; clearing it because this device cannot run or doesn't know it (the card may go back to a prop that can); expecting it to name the running scene right after a `--scene` deploy (the card names none until the next Reboot); treating it as host-authored (only the device writes it); writing game data under the `persisted_scene.` prefix
 
 ### Scene deploy token
 The value `deploy.py --scene` (or a **Simulated device**'s redeploy) writes as `scene_deploy_token` beside `default_scene` in `aura-boot.json`, new on every write. At boot, a token that differs from the one recorded in the card's `aura-state.json` clears the **Persisted scene** (and its `return_to`) and is recorded, so each `--scene` deploy wins once and later Reboots keep persisting.
