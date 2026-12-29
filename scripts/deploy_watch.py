@@ -18,7 +18,7 @@ Usage
 Exit codes
 ----------
     0  matched (marker found) or timed out without --until or stream ended without --until
-    1  usage / port-discovery error, or the deploy failed
+    1  usage error, no port found or opened, or the deploy failed
     2  timed out before marker matched (--until was set)
     3  soft-reboot banner never arrived within --reboot-timeout
 """
@@ -29,7 +29,7 @@ import time
 from collections.abc import Callable, Iterable, Iterator
 from enum import Enum, auto
 from pathlib import Path
-from typing import IO, Final, Protocol
+from typing import IO, Final, NoReturn, Protocol
 
 if not __package__:
     # Run as a file (uv run python scripts/deploy_watch.py): put the repo root on the path
@@ -224,9 +224,17 @@ def iter_serial_lines(
             yield raw.decode("utf-8", errors="replace").rstrip("\r")
 
 
+class _DeployWatchParser(argparse.ArgumentParser):
+    """Exits 1 on a usage error: argparse's own code, 2, means a timeout here."""
+
+    def error(self, message: str) -> NoReturn:
+        self.print_usage(sys.stderr)
+        self.exit(1, f"{self.prog}: error: {message}\n")
+
+
 def parse_args(argv: "list[str] | None" = None) -> argparse.Namespace:
-    """Parse CLI arguments (``sys.argv`` when *argv* is ``None``); exit on a usage error."""
-    parser = argparse.ArgumentParser(
+    """Parse CLI arguments (``sys.argv`` when *argv* is ``None``); exit 1 on a usage error."""
+    parser = _DeployWatchParser(
         description=(
             "Deploy a CircuitPython example and capture serial output "
             "until a marker appears or a time budget elapses."
