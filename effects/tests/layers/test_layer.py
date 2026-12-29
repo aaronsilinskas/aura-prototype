@@ -22,6 +22,7 @@ from effects.layers.sparkle_layer import SparkleLayer
 from effects.palette import PaletteLUT256
 from effects.shape import Shape
 from effects.tests.layers.frame_memory import steady_frame_peak_bytes
+from effects.tests.layers.position_layer import PositionLayer
 
 _BLACK_TO_WHITE = bytes([0, 0, 0, 0, 255, 255, 255, 255])
 
@@ -66,23 +67,20 @@ def test_layer_default_fill_allocates_nothing_per_frame() -> None:
     assert steady_frame_peak_bytes(renderer, PixelBuffer(1000)) < 1024
 
 
-class _ScrolledRampLayer(ScrollableLayer):
-    """ScrollableLayer that adds each pixel's scrolled position and has only ``add_to_scrolled``."""
-
-    def update(self, elapsed: float) -> None:
-        pass
-
-    def add_to_scrolled(self, values: list[float], count: int, offset: float) -> None:
-        for i in range(count):
-            values[i] += (i / count + offset) % 1.0
-
-
 def test_scrollable_layer_default_add_to_adds_the_frame_unscrolled() -> None:
     values = [1.0] * 5
 
-    _ScrolledRampLayer().add_to(values, 4)
+    PositionLayer().add_to(values, 4)
 
     assert values == [1.0, 1.25, 1.5, 1.75, 1.0]
+
+
+def test_scrollable_layer_default_fill_scrolled_overwrites_the_count() -> None:
+    values = [9.0] * 5
+
+    PositionLayer().fill_scrolled(values, 4, 0.25)
+
+    assert values == [0.25, 0.5, 0.75, 0.0, 9.0]
 
 
 def _flame() -> Layer:
@@ -115,7 +113,7 @@ _LAYERS: dict[type[Layer], Callable[[], Layer]] = {
     DriftNoiseLayer: lambda: DriftNoiseLayer(12, drift_speed=0.3, amplitude=0.8),
     FlameLayer: _flame,
     ProgressLayer: lambda: ProgressLayer(0.43),
-    PulseLayer: lambda: PulseLayer(0.5, 0.5, 0.5, 0.5),
+    PulseLayer: lambda: PulseLayer(0.5, 1.0, 1.0, 0.5),
     ScrollLayer: lambda: ScrollLayer(FlameLayer(4, 3.0, 0.5, 30, 0.3), ScrollOffset(0.7)),
     ShapeLayer: lambda: ShapeLayer(Shape.padded(0.1, Shape.centered_gradient())),
     SparkleLayer: _sparkle,
@@ -138,18 +136,49 @@ def test_every_layer_in_effects_layers_is_checked_against_its_add_to() -> None:
     assert _layer_classes_in(Layer) - {ScrollableLayer} == set(_LAYERS)
 
 
-@pytest.mark.parametrize("layer_class", _LAYERS, ids=lambda cls: cls.__name__)
-@pytest.mark.parametrize("count", [7, 60])
-def test_layer_fill_equals_zeroing_then_add_to(layer_class: type[Layer], count: int) -> None:
+def _layer_after_two_seconds(layer_class: type[Layer]) -> Layer:
     random.seed(1563)
     layer = _LAYERS[layer_class]()
     for _ in range(40):
         layer.update(0.05)
+    return layer
+
+
+@pytest.mark.parametrize("layer_class", _LAYERS, ids=lambda cls: cls.__name__)
+@pytest.mark.parametrize("count", [7, 60])
+def test_layer_frame_compared_with_add_to_is_lit(layer_class: type[Layer], count: int) -> None:
+    layer = _layer_after_two_seconds(layer_class)
+    frame = [0.0] * count
+
+    layer.fill(frame, count)
+
+    assert max(frame) > 0.1
+
+
+@pytest.mark.parametrize("layer_class", _LAYERS, ids=lambda cls: cls.__name__)
+@pytest.mark.parametrize("count", [7, 60])
+def test_layer_fill_equals_zeroing_then_add_to(layer_class: type[Layer], count: int) -> None:
+    layer = _layer_after_two_seconds(layer_class)
     filled = [-1.0] * count
     added = [0.0] * count
 
     layer.fill(filled, count)
     layer.add_to(added, count)
 
-    assert any(v > 0.0 for v in added)
     assert filled == added
+
+
+@pytest.mark.parametrize("layer_class", _LAYERS, ids=lambda cls: cls.__name__)
+@pytest.mark.parametrize("count", [7, 60])
+def test_layer_add_to_keeps_the_values_already_in_the_list(
+    layer_class: type[Layer], count: int
+) -> None:
+    layer = _layer_after_two_seconds(layer_class)
+    base = [0.25 + i / count for i in range(count)]
+    frame = [0.0] * count
+    added = list(base)
+
+    layer.fill(frame, count)
+    layer.add_to(added, count)
+
+    assert added == pytest.approx([b + v for b, v in zip(base, frame, strict=True)])

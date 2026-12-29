@@ -30,5 +30,6 @@ Each pixel used to cost several Python calls: a layer sample, interpolation, a p
   | `DriftNoiseLayer` | 5462 | 5582 | 0.5 (4.0 in time's sweep) | kept |
 
   The table times each call alone, outside a running scene. Without its own `fill`, `DriftNoiseLayer` made the time effect 4.0% slower at 250 pixels in the frame-rate sweep, so a layer's own `fill` is removed only when the sweep agrees.
+- A `ScrollableLayer` is also written once: it implements `add_to_scrolled`, and the default `fill_scrolled` zeroes the frame and then calls it. `ShapeLayer` keeps its own `fill_scrolled`, which time's ticker row above measures (7.4% of a frame). `FlameLayer` keeps its own too: its saving has not been measured, but its `fill` saves 6.3%.
 - `ScrollableLayer`'s default `add_to` calls `add_to_scrolled` with no offset, which `ShapeLayer` uses (0.2% of a frame slower than its own `add_to`). `FlameLayer` keeps its own `add_to`: `add_to_scrolled` with no offset was 395 µs slower at 250 pixels, 1.8% of fire's frame.
 - Brightness at 1.0 skips scaling; below 1.0 it scales each channel with an integer multiply and shift.
