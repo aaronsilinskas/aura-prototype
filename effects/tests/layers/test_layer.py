@@ -22,6 +22,7 @@ from effects.layers.sparkle_layer import SparkleLayer
 from effects.palette import PaletteLUT256
 from effects.shape import Shape
 from effects.tests.layers.frame_memory import steady_frame_peak_bytes
+from effects.tests.layers.position_layer import PositionLayer
 
 _BLACK_TO_WHITE = bytes([0, 0, 0, 0, 255, 255, 255, 255])
 
@@ -66,21 +67,10 @@ def test_layer_default_fill_allocates_nothing_per_frame() -> None:
     assert steady_frame_peak_bytes(renderer, PixelBuffer(1000)) < 1024
 
 
-class _ScrolledRampLayer(ScrollableLayer):
-    """ScrollableLayer that adds each pixel's scrolled position and has only ``add_to_scrolled``."""
-
-    def update(self, elapsed: float) -> None:
-        pass
-
-    def add_to_scrolled(self, values: list[float], count: int, offset: float) -> None:
-        for i in range(count):
-            values[i] += (i / count + offset) % 1.0
-
-
 def test_scrollable_layer_default_add_to_adds_the_frame_unscrolled() -> None:
     values = [1.0] * 5
 
-    _ScrolledRampLayer().add_to(values, 4)
+    PositionLayer().add_to(values, 4)
 
     assert values == [1.0, 1.25, 1.5, 1.75, 1.0]
 
@@ -88,7 +78,7 @@ def test_scrollable_layer_default_add_to_adds_the_frame_unscrolled() -> None:
 def test_scrollable_layer_default_fill_scrolled_overwrites_the_count() -> None:
     values = [9.0] * 5
 
-    _ScrolledRampLayer().fill_scrolled(values, 4, 0.25)
+    PositionLayer().fill_scrolled(values, 4, 0.25)
 
     assert values == [0.25, 0.5, 0.75, 0.0, 9.0]
 
@@ -156,6 +146,17 @@ def _layer_after_two_seconds(layer_class: type[Layer]) -> Layer:
 
 @pytest.mark.parametrize("layer_class", _LAYERS, ids=lambda cls: cls.__name__)
 @pytest.mark.parametrize("count", [7, 60])
+def test_layer_frame_compared_with_add_to_is_lit(layer_class: type[Layer], count: int) -> None:
+    layer = _layer_after_two_seconds(layer_class)
+    frame = [0.0] * count
+
+    layer.fill(frame, count)
+
+    assert max(frame) > 0.1
+
+
+@pytest.mark.parametrize("layer_class", _LAYERS, ids=lambda cls: cls.__name__)
+@pytest.mark.parametrize("count", [7, 60])
 def test_layer_fill_equals_zeroing_then_add_to(layer_class: type[Layer], count: int) -> None:
     layer = _layer_after_two_seconds(layer_class)
     filled = [-1.0] * count
@@ -164,7 +165,6 @@ def test_layer_fill_equals_zeroing_then_add_to(layer_class: type[Layer], count: 
     layer.fill(filled, count)
     layer.add_to(added, count)
 
-    assert max(added) > 0.1, "the frame is too dark to compare"
     assert filled == added
 
 
@@ -181,5 +181,4 @@ def test_layer_add_to_keeps_the_values_already_in_the_list(
     layer.fill(frame, count)
     layer.add_to(added, count)
 
-    assert max(frame) > 0.1, "the frame is too dark to compare"
     assert added == pytest.approx([b + v for b, v in zip(base, frame, strict=True)])
