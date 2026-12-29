@@ -11,6 +11,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
+import pytest
 import serial
 
 from scripts.deploy import CompiledBuild, DeployError, DeployPlan, SourceBuild
@@ -180,6 +181,50 @@ def test_exit_code_for_banner_missing_is_three() -> None:
 
 def test_exit_code_for_banner_missing_with_until_set_is_three() -> None:
     assert exit_code_for(WatchReason.BANNER_MISSING, until="MARKER") == 3
+
+
+@pytest.mark.parametrize(
+    ("argv", "message"),
+    [
+        pytest.param(
+            ["x.py", "--seconds", "1", "--bogus"],
+            "unrecognized arguments: --bogus",
+            id="unknown flag",
+        ),
+        pytest.param(
+            ["--seconds", "1"],
+            "the following arguments are required: example_file",
+            id="missing example file",
+        ),
+        pytest.param(
+            ["x.py", "--seconds", "abc"],
+            "argument --seconds: invalid float value: 'abc'",
+            id="invalid value",
+        ),
+        pytest.param(
+            ["x.py"],
+            "at least one of --until or --seconds is required",
+            id="neither until nor seconds",
+        ),
+    ],
+)
+def test_usage_error_exits_1_and_prints_usage_and_the_error(
+    argv: list[str], message: str, capsys
+) -> None:
+    with pytest.raises(SystemExit) as exc_info:
+        parse_args(argv)
+
+    assert exc_info.value.code == 1
+    err = capsys.readouterr().err
+    assert err.startswith("usage: ")
+    assert err.endswith(f"error: {message}\n")
+
+
+def test_help_exits_0() -> None:
+    with pytest.raises(SystemExit) as exc_info:
+        parse_args(["--help"])
+
+    assert exc_info.value.code == 0
 
 
 def test_discard_until_returns_true_when_marker_found_before_deadline() -> None:
