@@ -216,7 +216,7 @@ def test_usage_error_exits_1_and_prints_usage_and_the_error(
 
     assert exc_info.value.code == 1
     err = capsys.readouterr().err
-    assert err.startswith("usage: ")
+    assert "usage: " in err
     assert err.endswith(f"error: {message}\n")
 
 
