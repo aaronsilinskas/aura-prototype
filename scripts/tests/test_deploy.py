@@ -1355,8 +1355,24 @@ def test_main_exits_1_with_the_error_line_when_the_mount_is_read_only(
     )
 
 
-def test_main_with_a_missing_example_file_exits_1_and_leaves_the_mount_untouched(
+def test_main_exits_1_with_the_error_line_when_the_example_file_is_missing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    mount = tmp_path / "mount"
+    mount.mkdir()
+    monkeypatch.chdir(tmp_path)
+
+    with pytest.raises(SystemExit) as exited:
+        main(["nope.py", "--source", "--mount", str(mount)])
+
+    assert exited.value.code == 1
+    assert capsys.readouterr().err == (
+        "Error: example file 'nope.py' does not exist or is not a file.\n"
+    )
+
+
+def test_main_with_scene_flag_and_a_missing_example_file_leaves_the_mount_untouched(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     source = tmp_path / "source"
     source.mkdir()
@@ -1368,13 +1384,9 @@ def test_main_with_a_missing_example_file_exits_1_and_leaves_the_mount_untouched
     boot_path.write_bytes(original_content)
     monkeypatch.chdir(source)
 
-    with pytest.raises(SystemExit) as exited:
+    with pytest.raises(SystemExit):
         main(["nope.py", "--source", "--mount", str(mount), "--scene", "hardware_test"])
 
-    assert exited.value.code == 1
-    assert capsys.readouterr().err == (
-        "Error: example file 'nope.py' does not exist or is not a file.\n"
-    )
     assert boot_path.read_bytes() == original_content
     assert list(mount.rglob("*")) == [boot_path]
 
