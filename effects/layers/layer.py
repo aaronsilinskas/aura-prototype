@@ -25,7 +25,12 @@ class Layer:
 
 
 class ScrollableLayer(Layer):
-    """A Layer that can also render a frame with its positions shifted, for ``ScrollLayer``."""
+    """A Layer that can also render a frame with its positions shifted, for ``ScrollLayer``.
+
+    Every scrollable layer implements ``add_to_scrolled``; the default
+    ``fill_scrolled`` zeroes the values, then adds. A layer overrides
+    ``fill_scrolled`` only to write a frame faster than that.
+    """
 
     __slots__ = []
 
@@ -34,7 +39,9 @@ class ScrollableLayer(Layer):
 
         A ``ScrollLayer`` calls it once a frame with its ``Scroll``'s ``offset``.
         """
-        raise NotImplementedError
+        for i in range(count):
+            values[i] = 0.0
+        self.add_to_scrolled(values, count, offset)
 
     def add_to(self, values: list[float], count: int) -> None:
         """Add as ``add_to_scrolled`` does with no offset."""

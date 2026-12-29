@@ -85,6 +85,14 @@ def test_scrollable_layer_default_add_to_adds_the_frame_unscrolled() -> None:
     assert values == [1.0, 1.25, 1.5, 1.75, 1.0]
 
 
+def test_scrollable_layer_default_fill_scrolled_overwrites_the_count() -> None:
+    values = [9.0] * 5
+
+    _ScrolledRampLayer().fill_scrolled(values, 4, 0.25)
+
+    assert values == [0.25, 0.5, 0.75, 0.0, 9.0]
+
+
 def _flame() -> Layer:
     return FlameLayer(spark_count=4, heat_rate=3.0, extra_cool_rate=0.5, resolution=30, spread=0.3)
 
@@ -115,7 +123,7 @@ _LAYERS: dict[type[Layer], Callable[[], Layer]] = {
     DriftNoiseLayer: lambda: DriftNoiseLayer(12, drift_speed=0.3, amplitude=0.8),
     FlameLayer: _flame,
     ProgressLayer: lambda: ProgressLayer(0.43),
-    PulseLayer: lambda: PulseLayer(0.5, 0.5, 0.5, 0.5),
+    PulseLayer: lambda: PulseLayer(0.5, 1.0, 1.0, 0.5),
     ScrollLayer: lambda: ScrollLayer(FlameLayer(4, 3.0, 0.5, 30, 0.3), ScrollOffset(0.7)),
     ShapeLayer: lambda: ShapeLayer(Shape.padded(0.1, Shape.centered_gradient())),
     SparkleLayer: _sparkle,
@@ -138,18 +146,40 @@ def test_every_layer_in_effects_layers_is_checked_against_its_add_to() -> None:
     assert _layer_classes_in(Layer) - {ScrollableLayer} == set(_LAYERS)
 
 
-@pytest.mark.parametrize("layer_class", _LAYERS, ids=lambda cls: cls.__name__)
-@pytest.mark.parametrize("count", [7, 60])
-def test_layer_fill_equals_zeroing_then_add_to(layer_class: type[Layer], count: int) -> None:
+def _layer_after_two_seconds(layer_class: type[Layer]) -> Layer:
     random.seed(1563)
     layer = _LAYERS[layer_class]()
     for _ in range(40):
         layer.update(0.05)
+    return layer
+
+
+@pytest.mark.parametrize("layer_class", _LAYERS, ids=lambda cls: cls.__name__)
+@pytest.mark.parametrize("count", [7, 60])
+def test_layer_fill_equals_zeroing_then_add_to(layer_class: type[Layer], count: int) -> None:
+    layer = _layer_after_two_seconds(layer_class)
     filled = [-1.0] * count
     added = [0.0] * count
 
     layer.fill(filled, count)
     layer.add_to(added, count)
 
-    assert any(v > 0.0 for v in added)
+    assert max(added) > 0.1, "the frame is too dark to compare"
     assert filled == added
+
+
+@pytest.mark.parametrize("layer_class", _LAYERS, ids=lambda cls: cls.__name__)
+@pytest.mark.parametrize("count", [7, 60])
+def test_layer_add_to_keeps_the_values_already_in_the_list(
+    layer_class: type[Layer], count: int
+) -> None:
+    layer = _layer_after_two_seconds(layer_class)
+    base = [0.25 + i / count for i in range(count)]
+    frame = [0.0] * count
+    added = list(base)
+
+    layer.fill(frame, count)
+    layer.add_to(added, count)
+
+    assert max(frame) > 0.1, "the frame is too dark to compare"
+    assert added == pytest.approx([b + v for b, v in zip(base, frame, strict=True)])
