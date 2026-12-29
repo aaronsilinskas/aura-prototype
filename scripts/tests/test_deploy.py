@@ -15,6 +15,7 @@ from scripts.deploy import (
     execute_plan,
     main,
     plan_deploy,
+    run_deploy_cli,
 )
 from scripts.ship_list import MODULE_DIRS, ship_list
 from scripts.tests.helpers import FakeToolchain
@@ -204,6 +205,26 @@ def test_read_only_mount_copies_nothing(tmp_path: Path) -> None:
         assert not list(mount.rglob("*"))
     finally:
         mount.chmod(0o755)
+
+
+@pytest.mark.parametrize("dry_run", [False, True], ids=["live", "dry_run"])
+def test_missing_example_file_raises_deploy_error_naming_it(tmp_path: Path, dry_run: bool) -> None:
+    example = tmp_path / "nope.py"
+
+    with pytest.raises(DeployError) as raised:
+        plan_deploy(example, tmp_path, tmp_path, toolchain=FakeToolchain(), dry_run=dry_run)
+
+    assert str(raised.value) == f"example file '{example}' does not exist or is not a file."
+
+
+def test_directory_as_example_file_raises_deploy_error(tmp_path: Path) -> None:
+    example = tmp_path / "examples"
+    example.mkdir()
+
+    with pytest.raises(DeployError) as raised:
+        plan_deploy(example, tmp_path, tmp_path, toolchain=FakeToolchain())
+
+    assert str(raised.value) == f"example file '{example}' does not exist or is not a file."
 
 
 def test_example_file_is_deployed_as_code_py(tmp_path: Path) -> None:
@@ -1013,6 +1034,28 @@ def test_deploy_compile_failure_leaves_mount_untouched(tmp_path: Path) -> None:
     assert list(mount.rglob("*")) == []
 
 
+def test_compile_failure_with_scene_flag_leaves_boot_file_untouched(tmp_path: Path) -> None:
+    source = tmp_path / "source"
+    source.mkdir()
+    make_source_tree(source)
+    mount = tmp_path / "mount"
+    mount.mkdir()
+    original_content = json.dumps({"default_scene": "tag"})
+    boot_path = mount / "aura-boot.json"
+    boot_path.write_text(original_content)
+
+    with pytest.raises(DeployError):
+        plan_and_execute(
+            None,
+            mount,
+            source_root=source,
+            toolchain=FakeToolchain(failing_compiles=1),
+            scene="hardware_test",
+        )
+
+    assert boot_path.read_text() == original_content
+
+
 def test_deploy_compile_failure_error_names_the_file_and_toolchain_output(
     tmp_path: Path,
 ) -> None:
@@ -1312,6 +1355,30 @@ def test_main_exits_1_with_the_error_line_when_the_mount_is_read_only(
     )
 
 
+def test_main_with_a_missing_example_file_exits_1_and_leaves_the_mount_untouched(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    source = tmp_path / "source"
+    source.mkdir()
+    make_source_tree(source)
+    mount = tmp_path / "mount"
+    mount.mkdir()
+    boot_path = mount / "aura-boot.json"
+    original_content = b'{"default_scene": "tag"}'
+    boot_path.write_bytes(original_content)
+    monkeypatch.chdir(source)
+
+    with pytest.raises(SystemExit) as exited:
+        main(["nope.py", "--source", "--mount", str(mount), "--scene", "hardware_test"])
+
+    assert exited.value.code == 1
+    assert capsys.readouterr().err == (
+        "Error: example file 'nope.py' does not exist or is not a file.\n"
+    )
+    assert boot_path.read_bytes() == original_content
+    assert list(mount.rglob("*")) == [boot_path]
+
+
 def test_main_deploys_source_modules_to_the_mount(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1325,6 +1392,52 @@ def test_main_deploys_source_modules_to_the_mount(
     main(["--mount", str(mount), "--source"])
 
     assert (mount / "engine" / "timer.py").exists()
+
+
+def test_main_with_dry_run_flag_writes_nothing_to_the_mount(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "source"
+    source.mkdir()
+    make_source_tree(source)
+    mount = tmp_path / "mount"
+    mount.mkdir()
+    monkeypatch.chdir(source)
+
+    main(["--mount", str(mount), "--source", "--dry-run"])
+
+    assert list(mount.rglob("*")) == []
+
+
+def test_main_with_scene_flag_records_that_scene_on_the_mount(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "source"
+    source.mkdir()
+    make_source_tree(source)
+    mount = tmp_path / "mount"
+    mount.mkdir()
+    monkeypatch.chdir(source)
+
+    main(["--mount", str(mount), "--source", "--scene", "hardware_test"])
+
+    boot_values = json.loads((mount / "aura-boot.json").read_text())
+    assert boot_values["default_scene"] == "hardware_test"
+
+
+def test_compiled_deploy_from_the_command_line_needs_the_boards_boot_out_txt(
+    tmp_path: Path, capsys
+) -> None:
+    mount = tmp_path / "mount"
+    mount.mkdir()
+
+    rc = run_deploy_cli(None, mount)
+
+    assert rc == 1
+    assert capsys.readouterr().err == (
+        f"Error: boot_out.txt not found at '{mount / 'boot_out.txt'}'. "
+        "Ensure the device is mounted and has booted at least once.\n"
+    )
 
 
 def test_deploy_runs_as_a_script_file_outside_the_repo_root(tmp_path: Path) -> None:

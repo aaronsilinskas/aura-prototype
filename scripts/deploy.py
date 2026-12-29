@@ -175,8 +175,9 @@ def plan_deploy(
         use_source: Ship raw ``.py`` files instead of compiling them.
 
     Raises:
-        DeployError: The mount is missing, not a directory or read-only, or
-            the toolchain's version doesn't match.
+        DeployError: The mount is missing, not a directory or read-only, the
+            example is missing or not a file, or the toolchain's version
+            doesn't match.
     """
     if not dry_run:
         if not mount.is_dir():
@@ -185,6 +186,9 @@ def plan_deploy(
             raise DeployError(
                 "CIRCUITPY is read-only. Press Ctrl+C on the device to stop code.py first."
             )
+
+    if example_file is not None and not example_file.is_file():
+        raise DeployError(f"example file '{example_file}' does not exist or is not a file.")
 
     build_choice: CompiledBuild | SourceBuild
     if use_source:
