@@ -154,6 +154,22 @@ def test_update_starts_queued_sends_on_every_emitter_even_with_no_receiver() -> 
         assert factory.writers[emitter].calls == [aura_pulses(b"\x01"), aura_pulses(b"\x02")]
 
 
+@pytest.mark.parametrize(("idle", "busy"), [(LINE, CONE), (CONE, LINE)])
+def test_a_busy_emitter_does_not_hold_up_another_emitters_queued_sends(
+    idle: str, busy: str
+) -> None:
+    transceiver, writers, _ = _build(LINE, CONE, blocking=False)
+    for emitter in (LINE, CONE):
+        transceiver.send(b"\x01", emitter)
+        transceiver.send(b"\x02", emitter)
+
+    writers[idle].finish()
+    transceiver.update(0.0)
+
+    assert writers[idle].calls == [aura_pulses(b"\x01"), aura_pulses(b"\x02")]
+    assert writers[busy].calls == [aura_pulses(b"\x01")]
+
+
 def test_a_send_to_an_idle_non_blocking_writer_is_written_at_once() -> None:
     transceiver, writers, _ = _build(blocking=False)
 
