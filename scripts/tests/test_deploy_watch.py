@@ -183,7 +183,7 @@ def test_exit_code_for_banner_missing_with_until_set_is_three() -> None:
     assert exit_code_for(WatchReason.BANNER_MISSING, until="MARKER") == 3
 
 
-@pytest.mark.parametrize(
+_each_usage_error = pytest.mark.parametrize(
     ("argv", "message"),
     [
         pytest.param(
@@ -208,13 +208,23 @@ def test_exit_code_for_banner_missing_with_until_set_is_three() -> None:
         ),
     ],
 )
-def test_usage_error_exits_1_and_prints_usage_and_the_error(
-    argv: list[str], message: str, capsys
-) -> None:
+
+
+@_each_usage_error
+def test_usage_error_exits_1(argv: list[str], message: str) -> None:
     with pytest.raises(SystemExit) as exc_info:
         parse_args(argv)
 
     assert exc_info.value.code == 1
+
+
+@_each_usage_error
+def test_usage_error_prints_usage_and_the_error_to_stderr(
+    argv: list[str], message: str, capsys
+) -> None:
+    with pytest.raises(SystemExit):
+        parse_args(argv)
+
     err = capsys.readouterr().err
     assert "usage: " in err
     assert err.endswith(f"error: {message}\n")

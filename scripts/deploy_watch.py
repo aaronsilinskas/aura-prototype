@@ -18,7 +18,7 @@ Usage
 Exit codes
 ----------
     0  matched (marker found) or timed out without --until or stream ended without --until
-    1  usage / port-discovery error, or the deploy failed
+    1  usage error, no port found or opened, or the deploy failed
     2  timed out before marker matched (--until was set)
     3  soft-reboot banner never arrived within --reboot-timeout
 """
@@ -224,7 +224,7 @@ def iter_serial_lines(
             yield raw.decode("utf-8", errors="replace").rstrip("\r")
 
 
-class _UsageErrorExits1Parser(argparse.ArgumentParser):
+class _DeployWatchParser(argparse.ArgumentParser):
     """Exits 1 on a usage error: argparse's own code, 2, means a timeout here."""
 
     def error(self, message: str) -> NoReturn:
@@ -234,7 +234,7 @@ class _UsageErrorExits1Parser(argparse.ArgumentParser):
 
 def parse_args(argv: "list[str] | None" = None) -> argparse.Namespace:
     """Parse CLI arguments (``sys.argv`` when *argv* is ``None``); exit 1 on a usage error."""
-    parser = _UsageErrorExits1Parser(
+    parser = _DeployWatchParser(
         description=(
             "Deploy a CircuitPython example and capture serial output "
             "until a marker appears or a time budget elapses."
