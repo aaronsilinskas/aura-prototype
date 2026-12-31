@@ -116,7 +116,7 @@ _Avoid_: constructing a fresh `PhaseSlot` per rule (import the scene's one); pas
 
 ### PhaseRule
 A `GameRule` owning one phase's lifecycle: `on_enter`/`on_exit`, phase-gated handlers, and `transition_to`; exactly one per `(machine, phase)`. On entry it may declare how its phase ends: after a duration, when a receipt stops, or when a condition on game state holds.
-_Avoid_: hand-rolled entry flags (use `on_enter`); storing a receipt in scene state only to poll it for the phase's end; reaching `super().on(...)` (bypasses the phase guard); transitioning from `on_enter`; transitioning to a phase no `PhaseRule` owns; leaving a phase's owner out of the scene's rules (every owner must be some rule file's `RULE`)
+_Avoid_: hand-rolled entry flags (use `on_enter`); storing a receipt in scene state only to poll it for the phase's end; reaching `super().on(...)` (bypasses the phase guard); transitioning to a phase no `PhaseRule` owns; leaving a phase's owner out of the scene's rules (every owner must be some rule file's `RULE`)
 
 ### InPhaseRule
 A `GameRule` whose handlers fire only while a given phase is active, with no lifecycle hooks and no transitions; any number may share a phase.
@@ -188,7 +188,7 @@ _Avoid_: reporting an undeclared pack as unknown, or the reverse; confusing `Und
 
 ### NetworkControls
 The **game-facing**, send-only network seam a rule holds via `GameState.network_controls`, for IR and radio sends; the runtime-facing per-tick IR pump lives on `InfraredTransceiver` instead. Both sends raise `MissingCapabilityError` when the emitter or radio is absent.
-_Avoid_: putting `poll_transmits()` or any per-tick pump on it (keep the seam send-only); a send that silently does nothing on missing hardware (a rule that copes asks `state.capabilities.has` first)
+_Avoid_: a send that silently does nothing on missing hardware (a rule that copes asks `state.capabilities.has` first)
 
 ### SceneRegistry
 The installed **Scenes**, keyed by name: built from the scenes the **PackCatalog** discovered and checked, it answers every question about a scene (the scene itself, its codec name, its **Required capabilities**, whether a name is known) from that one collection and does no scanning of its own.
@@ -212,7 +212,7 @@ _Avoid_: calling an **Overlay** a scene switch (the covered scene is still the d
 
 ### Persisted scene
 The scene a device's card names in `aura-state.json`, with its `return_to` companion, written by a **Reboot** under the reserved `persisted_scene.` key prefix. On boot it outranks the flash `default_scene`; a `deploy.py --scene` deploy clears it once, through a new **Scene deploy token**. One the device doesn't know, or lacks the **Required capabilities** for, is skipped at boot, left on the card, and logged; a `return_to` the device doesn't know counts as none recorded.
-_Avoid_: "saved scene", "override" for it; clearing it because this device cannot run or doesn't know it (the card may go back to a prop that can); expecting it to name the running scene right after a `--scene` deploy (the card names none until the next Reboot); treating it as host-authored (only the device writes it); writing game data under the `persisted_scene.` prefix
+_Avoid_: "saved scene", "override" for it; clearing it because this device cannot run or doesn't know it (the card may go back to a prop that can); expecting it to name the running scene right after a `--scene` deploy (the card names none until the next Reboot); treating it as host-authored (only the device writes it)
 
 ### Scene deploy token
 The value `deploy.py --scene` (or a **Simulated device**'s redeploy) writes as `scene_deploy_token` beside `default_scene` in `aura-boot.json`, new on every write. At boot, a token that differs from the one recorded in the card's `aura-state.json` clears the **Persisted scene** (and its `return_to`) and is recorded, so each `--scene` deploy wins once and later Reboots keep persisting.
@@ -220,7 +220,7 @@ _Avoid_: "nonce", "deploy id" for it; restating its key or how it's written in a
 
 ### SceneReboot
 The board-free port `SceneManager` reaches to persist a scene switch and reboot the device; live adapter `DeviceSceneReboot`. Its `previous_scene` names the scene `reboot_to_previous` would boot, so `SceneManager` can check that scene's **Required capabilities** before anything is persisted.
-_Avoid_: validating the target here (that is `SceneManager.reboot_into`'s job); calling `microcontroller.reset()` anywhere but the device's entry points (`run_scene` and the on-device reboot example), which pass it to the **Scene boot**
+_Avoid_: validating the target here (that is `SceneManager.reboot_into`'s job)
 
 ### EffectControls
 The **rule-facing** effect seam a rule holds via `GameState.effect_controls`: start, add and stop effects and set a scope's **Merge strategy**; scene-transition operations live on `EffectAdmin`.
@@ -287,7 +287,7 @@ A 1–10 integer `level` **Effect option** controlling an effect's visual/audio 
 _Avoid_: using `level` as a runtime control; conflating with `Game Level`; reading or clamping the `level` option in each builder (read it once, the Effect Level's way); a second level interpolation for effects
 
 ### Game Level
-A player's progression through a game session, stored in `GameState`; integer from 1 up to a top level the game chooses (Red Light Green Light reads its top level from one of its own Settings), starting at 1, advancing one per surviving Round, resetting on game over or win. Values scale across it through the one interpolation it shares with the **Effect Level**.
+A player's progression through a game session, stored in `GameState`; integer from 1 up to a top level the game chooses, starting at 1, advancing one per surviving Round, resetting on game over or win. Values scale across it through the one interpolation it shares with the **Effect Level**.
 _Avoid_: confusing with `Effect Level`; holding it as rule instance state; a second level interpolation (Game and Effect Levels scale values the same way, from level 1 up to their top level)
 
 ### Round
@@ -311,7 +311,7 @@ The validated value object parsed from an `aura-device.json` mapping — no `boa
 _Avoid_: importing `board` into the parser; constructing hardware in the parser (that is the **Device assembly**'s job); hand-listing the isolatable components (derive from `__slots__`); assigning to a parsed config or its sections
 
 ### NeoPixelCurrentBudgetConfig
-The opt-in, parse-time cap on the total worst-case NeoPixel current (every enabled NeoPixel strip at full white, at its declared brightness), dimming strips to fit and never below a **minimum brightness** floor; strips declared at or below that floor are left as declared. Policy rather than a component: it builds no hardware, has no `enabled` toggle (presence is the switch), and is excluded from `isolate`. Budgets the NeoPixel draw on the board's 5V supply only.
+The opt-in, parse-time cap on the total worst-case NeoPixel current (every enabled NeoPixel strip at full white, at its declared brightness), dimming strips to fit and never below a **minimum brightness** floor; strips declared at or below that floor are left as declared. Policy rather than a component: it builds no hardware and covers the NeoPixel draw on the board's 5V supply only.
 _Avoid_: `neopixel_power`/`power budget` (too generic — it covers only the NeoPixel draw, not board power); reading it as a live current limit or measurement (it is a static arithmetic bound fixed at boot); counting the matrix or disabled strips against it; expecting relative brightness between strips to survive once a strip is held at the floor
 
 ### Component enabled toggle
@@ -359,7 +359,7 @@ The board-free bundle `build_hardware` returns: the built parts, the **Capabilit
 _Avoid_: exposing raw transmitters (use `network_controls`/`ir`); exposing the raw `RadioTransport` (use `network_controls`/`radio`); a bare tuple/dict; downcasting `storage` to `SdCardStorage`
 
 ### Simulated device
-A board-free, test-only stand-in for a physical Aura device: a `DeviceHardware` whose inputs are scripted and whose outputs record what the real device would show, play, buzz and send. Its shape comes from `examples/aura-device.simulated.json`, kept capability-equal to the other example configs by a sync test. It has its own card unless made card-less, and reaches other simulated devices only through the **IR medium** (aimed) and the **radio medium** (broadcast, each device its own radio node). It boots exactly as a device does, from boot values a test seeds, including after a **Reboot** or a redeploy with a **Scene deploy token**.
+A board-free, test-only stand-in for a physical Aura device: a `DeviceHardware` whose inputs are scripted and whose outputs record what the real device would show, play, buzz and send. It has its own card unless made card-less, and reaches other simulated devices only through the **IR medium** (aimed) and the **radio medium** (broadcast, each device its own radio node). It boots exactly as a device does, from boot values a test seeds, including after a **Reboot** or a redeploy with a **Scene deploy token**.
 _Avoid_: mock device, virtual device, emulator (it does not run CircuitPython); faking the CircuitPython libraries beneath `device_builder`; hard-coding its hardware shape (declare it in the simulated config)
 
 ### Simulation test harness
@@ -447,7 +447,7 @@ An encoder and decoder pair mapping an opaque payload to IR pulse timings and ba
 _Avoid_: assuming a single global wire-frame; treating wire-frames as interchangeable across scenes
 
 ### Aura wire-frame
-Aura's internal IR wire-frame (header mark/space, MSB-first bits, CRC-8, lead-out terminator); carries any-length payloads and is free to change since both ends are Aura devices.
+Aura's internal IR wire-frame; carries any-length payloads and is free to change since both ends are Aura devices.
 _Avoid_: using it where third-party interop is required (use the **Tag protocol**)
 
 ### Tag protocol

@@ -272,10 +272,8 @@ A Setting's `type` is `int`, `float`, `bool`, `str` or `list`. One with no
 `state.settings.get_float("scene", "window_seconds")` and its siblings, by
 namespace (`"scene"` or the pack's name).
 
-The **Capability** vocabulary (see [`GLOSSARY.md`](GLOSSARY.md)): `button.A` … `button.Z`
-(labelled in the order `buttons` lists them), `ir.line`, `ir.cone`,
-`ir.area_of_effect`, `ir.receive`, `radio`, `storage`, `accelerometer`,
-`magnetometer`. A scene is checked against the device only when it is about to
+The **Capability** vocabulary is in [`GLOSSARY.md`](GLOSSARY.md); button labels
+follow the order `buttons` lists them. A scene is checked against the device only when it is about to
 run. A scene that copes without some hardware leaves it out of `requires` and
 asks `state.capabilities.has(name)` instead.
 
